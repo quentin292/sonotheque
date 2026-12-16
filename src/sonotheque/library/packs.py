@@ -87,9 +87,19 @@ def banks_dir() -> Path:
     return path
 
 
-def auto_enabled() -> bool:
-    """Le téléchargement automatique est coupé pour les tests et sur demande."""
-    return not os.environ.get("SONOTHEQUE_NO_BANKS") and not os.environ.get("PYTEST_CURRENT_TEST")
+def auto_enabled(root: Path | None = None) -> bool:
+    """Le téléchargement automatique est coupé pour les tests, sur demande, et après « Tout supprimer »."""
+    if os.environ.get("SONOTHEQUE_NO_BANKS") or os.environ.get("PYTEST_CURRENT_TEST"):
+        return False
+    return not State(root).paused
+
+
+def resume(root: Path | None = None) -> None:
+    """Réactive le téléchargement automatique (après « Tout supprimer »)."""
+    state = State(root)
+    if state.paused:
+        state.data["paused"] = False
+        state.save()
 
 
 class State:
@@ -141,6 +151,10 @@ class State:
             e.add(pack_id)
         self.data["disabled"], self.data["enabled"] = sorted(d), sorted(e)
         self.save()
+
+    @property
+    def paused(self) -> bool:
+        return bool(self.data.get("paused"))
 
     @property
     def freesound_token(self) -> str:
@@ -376,9 +390,12 @@ def sync(
     """Installe et importe toutes les banques en attente. Renvoie les erreurs (banque, message)."""
     from sonotheque.library import db
 
+    from sonotheque.library.balance import BALANCE_VERSION, rebalance
+
     state = State(root)
     packs = load_catalogue() if packs is None else packs
     errors: list[tuple[Pack, str]] = []
+    changed = False
     conn = db.connect(db_path)  # connexion propre à ce fil
     try:
         for pack in pending(packs, state):
@@ -396,6 +413,7 @@ def sync(
                 from sonotheque.library.selection import CURATION_VERSION
 
                 state.mark(pack, imported=True, curation=CURATION_VERSION, sounds=report.added + report.updated)
+                changed = True
                 if on_pack_done:
                     on_pack_done(pack, report)
             except PackError as exc:
@@ -406,6 +424,12 @@ def sync(
             except Exception as exc:  # noqa: BLE001 — une banque en échec ne bloque pas les autres
                 log.exception("Banque %s en échec", pack.id)
                 errors.append((pack, str(exc)))
+        if not (should_stop and should_stop()) and (changed or state.data.get("balance") != BALANCE_VERSION):
+            kept = rebalance(conn, root or banks_dir(), progress=progress, should_stop=should_stop)
+            if kept:
+                state.data["balance"] = BALANCE_VERSION
+                state.data["themes"] = kept
+                state.save()
     finally:
         conn.close()
     return errors
@@ -421,3 +445,55 @@ def remove(pack_id: str, conn: sqlite3.Connection, root: Path | None = None) -> 
     state = State(root)
     state.data["installed"].pop(pack_id, None)
     state.set_disabled(pack_id, True)
+
+
+def remove_all(conn: sqlite3.Connection, root: Path | None = None) -> int:
+    """« Tout supprimer » : efface toutes les banques installées (fichiers et sons de la bibliothèque).
+
+    Le téléchargement automatique est mis en pause jusqu'à `verify()`, `resume()`
+    ou « Installer maintenant ». Les dossiers personnels importés ne sont pas touchés.
+    """
+    root = root or banks_dir()
+    prefix = str(root.resolve()) + os.sep
+    with conn:
+        removed = conn.execute("DELETE FROM sounds WHERE substr(path, 1, ?) = ?", (len(prefix), prefix)).rowcount
+    for child in root.iterdir():
+        if child.is_dir():
+            shutil.rmtree(child, ignore_errors=True)
+    (root / "empreintes.npz").unlink(missing_ok=True)
+    state = State(root)
+    state.data["installed"] = {}
+    state.data.pop("balance", None)
+    state.data["paused"] = True
+    state.save()
+    return removed
+
+
+def verify(root: Path | None = None, catalogue: list[Pack] | None = None, conn: sqlite3.Connection | None = None) -> list[Pack]:
+    """Vérifie que chaque banque installée est complète ; marque à réinstaller celles qui ne le sont pas.
+
+    Une banque est incomplète si son dossier ou son `pack.json` manque, ou si des
+    fichiers indexés dans la bibliothèque ont disparu (avec `conn`). Lance ensuite
+    `BanksController.start()` (ou `sync`) pour réinstaller et compléter. Retire aussi la
+    pause de « Tout supprimer » : les banques de base seront réinstallées.
+    """
+    root = root or banks_dir()
+    catalogue = bundled_catalogue() if catalogue is None else catalogue
+    state = State(root)
+    state.data["paused"] = False
+    broken: list[Pack] = []
+    for pack in catalogue:
+        entry = state.installed(pack.id)
+        if not entry:
+            continue
+        folder = root / pack.id
+        ok = folder.is_dir() and (folder / "pack.json").exists()
+        if ok and conn is not None:
+            prefix = str(folder.resolve()) + os.sep
+            paths = [r[0] for r in conn.execute("SELECT path FROM sounds WHERE substr(path, 1, ?) = ?", (len(prefix), prefix))]
+            ok = all(os.path.exists(p) for p in paths)
+        if not ok:
+            broken.append(pack)
+            state.data["installed"].pop(pack.id, None)
+    state.save()
+    return broken

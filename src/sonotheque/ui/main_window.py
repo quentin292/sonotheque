@@ -1285,6 +1285,7 @@ class MainWindow(QMainWindow):
     def _on_banks_finished(self, errors) -> None:
         self.banks_label.hide()
         self.banks_bar.hide()
+        self.reload_library()  # le tri final (doublons, équilibre par thème) peut avoir retiré des sons
         self._start_ai_if_enabled()
         if errors:
             names = ", ".join(name for name, _ in errors[:3]) + ("…" if len(errors) > 3 else "")

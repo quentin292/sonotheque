@@ -24,7 +24,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 AUDIO_EXT = {".wav", ".aif", ".aiff", ".flac", ".ogg", ".mp3"}
-CURATION_VERSION = 1
+CURATION_VERSION = 2
+TARGET_NOTE = 60  # Do 5 dans FL Studio (C4 en notation scientifique)
+MAX_SECONDS = 10.0  # au-delà, ce n'est plus un son isolé
+BPM_NAME_RE = re.compile(r"(?<!\d)\d{2,3}\s*-?\s*bpm", re.I)
 RENDER_DIR = "_Sonotheque"
 
 # Fichiers écartés : boucles, phrases musicales, bruits de relâchement / mécaniques.
@@ -120,10 +123,7 @@ def _score(rel: Path, target_note: float) -> tuple:
 
 def pick(group: list[Path]) -> Path:
     notes = sorted(n for n in (note_number(p.stem) for p in group) if n is not None)
-    target = 60.0
-    if notes:
-        # Entre le milieu de la tessiture et le Do central : une note « typique » de l'instrument.
-        target = (notes[len(notes) // 2] + 60.0) / 2
+    target = float(TARGET_NOTE)  # Do 5 dans FL Studio (Do central, MIDI 60) : la même note partout
     scored = [(_score(p, target), p) for p in group]
     vels = sorted({s[2] for s, _ in scored if s[2] is not None})
     if vels:
@@ -238,17 +238,34 @@ def render_mix(mix: Mix, out: Path) -> Path:
     return out
 
 
+def duration(path: Path) -> float | None:
+    import soundfile as sf
+
+    try:
+        info = sf.info(str(path))
+        return info.frames / info.samplerate if info.samplerate else None
+    except Exception:  # noqa: BLE001 — format illisible ici : on ne juge pas
+        return None
+
+
+def short_enough(path: Path) -> bool:
+    d = duration(path)
+    return d is None or d <= MAX_SECONDS
+
+
 def select(folder: Path, mode: str = "notes") -> list[Path]:
     """Fichiers à indexer pour une banque : instruments SF2/SFZ (sans doublons), un son représentatif
     par instrument et articulation pour les échantillons libres, et les rendus de kits multi-micros."""
     audio = [p for p in sorted(folder.rglob("*")) if p.suffix.lower() in AUDIO_EXT and p.is_file()]
     if mode == "all":
-        return audio
+        return [p for p in audio if short_enough(p)]
+    # Un nom avec un tempo (« 128 BPM ») désigne presque toujours une boucle.
+    audio = [p for p in audio if not BPM_NAME_RE.search(p.stem)]
     insts, used = instruments(folder)
     free = [p for p in audio if p.resolve() not in used and RENDER_DIR not in p.relative_to(folder).parts]
     if mode == "drumgizmo":
         free = [p for p in free if not DG_RE.match(p.stem)]  # couverts par les rendus multi-micros
-    out = insts + plan_notes(folder, free)
+    out = insts + [p for p in plan_notes(folder, free) if short_enough(p)]
     if mode == "drumgizmo":
         for mix in plan_drumgizmo(folder):
             target = folder / RENDER_DIR / f"{mix.name}.wav"

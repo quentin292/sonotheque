@@ -4,11 +4,11 @@
   {
    "id": "sonotheque-fx",
    "name": "Sonothèque FX & Techno",
-   "description": "174 sons, chacun avec son caractère, créés par l'application : risers, downlifters, impacts, sub drops, reverse cymbals, whooshes, sweeps, lasers, glitches, tape stops, drones, braams, ambiances, kicks techno et hard techno, rumbles, claps, hats, percussions, basses acid/reese/808, stabs, plucks, leads, pads.",
+   "description": "235 sons créés par l'application, tous différents et de moins de 10 s, notes mélodiques sur Do : risers, downlifters, impacts, sub drops, reverse cymbals, whooshes, sweeps, lasers, glitches, tape stops, drones, braams, ambiances, kicks techno et hard techno, claps, hats, percussions, basses (acid, reese, 808, sub, wobble, FM), leads, plucks, stabs, pads, claviers.",
    "author": "Sonothèque",
    "url": "",
    "archive": "generated",
-   "size_mb": 200,
+   "size_mb": 180,
    "source": "Sonothèque (sons synthétisés par l'application)",
    "source_url": "https://github.com/quentin292/sonotheque",
    "license": "CC0 1.0 (domaine public)",
@@ -16,7 +16,7 @@
    "credit": "",
    "sound_type": null,
    "family": null,
-   "version": "2",
+   "version": "3",
    "curation": "all"
   },
   {

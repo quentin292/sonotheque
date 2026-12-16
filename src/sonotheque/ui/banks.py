@@ -268,5 +268,6 @@ class BanksDialog(QDialog):
             subprocess.Popen(["xdg-open", folder])  # noqa: S603, S607
 
     def _install(self) -> None:
+        packs.resume()
         self.controller.start()
         self.refresh()

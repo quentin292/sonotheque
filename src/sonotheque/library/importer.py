@@ -108,7 +108,13 @@ def import_folder(
     progress: Callable[[int, int, str], None] | None = None,
     should_stop: Callable[[], bool] | None = None,
     analyse: bool = True,
+    source: str | None = None,
+    license: str | None = None,
+    default_type: str | None = None,
+    family: str | None = None,
 ) -> ImportReport:
+    """`source`, `license` : provenance enregistrée pour chaque son (par défaut : nom du dossier, droits non vérifiés).
+    `default_type`, `family` : utilisés quand le nom du fichier ne permet pas de deviner le type."""
     from sonotheque.analysis.basic import analyse_file
 
     folder = Path(folder)
@@ -121,17 +127,17 @@ def import_folder(
             progress(i, len(files), path.name)
         try:
             rel = path.relative_to(folder)
-            sound_type = guess_type(rel) or guess_type(path)
-            family = "fx" if sound_type in FX_FAMILY else ("sample" if sound_type else None)
+            sound_type = guess_type(rel) or default_type or guess_type(path)
+            fam = "fx" if sound_type in FX_FAMILY else (family or ("sample" if sound_type else None))
             row = {
                 "path": str(path.resolve()),
                 "name": path.stem.replace("_", " ").strip(),
                 "sound_type": sound_type,
-                "family": family,
+                "family": fam,
                 "bpm": guess_bpm(path),
                 "audio_format": {"aif": "aiff"}.get(path.suffix.lower().lstrip("."), path.suffix.lower().lstrip(".")),
-                "source": folder.name,
-                "license": LICENSE_UNKNOWN,
+                "source": source or folder.name,
+                "license": license or LICENSE_UNKNOWN,
             }
             analysis = None
             if analyse:

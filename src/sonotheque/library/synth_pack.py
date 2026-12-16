@@ -25,7 +25,10 @@ import numpy as np
 
 SR = 44100
 PACK_ID = "sonotheque-fx"
-PACK_VERSION = 2
+PACK_VERSION = 3
+MAX_SECONDS = 9.8
+ROOT = 60  # Do 5 dans FL Studio (Do central) : toutes les notes mélodiques
+BASS_ROOT = 36  # Do 3 dans FL Studio : même note, deux octaves plus bas pour les basses
 PACK_NAME = "Sonothèque FX & Techno"
 
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -228,6 +231,10 @@ def finish(x: np.ndarray, peak_db: float = -1.0, fade_in: float = 0.002, fade_ou
         above = np.nonzero(level > 10 ** (-70 / 20) * (level.max() + 1e-12))[0]
         if len(above):
             x = x[max(above[0] - int(0.001 * SR), 0) : above[-1] + 1]
+    limit = int(MAX_SECONDS * SR)
+    if len(x) > limit:  # un son isolé ne dépasse jamais 10 s : fondu sur la fin
+        x = x[:limit]
+        fade_out = max(fade_out, 0.8)
     ni, no = min(int(fade_in * SR), len(x)), min(int(fade_out * SR), len(x))
     if ni:
         x[:ni] *= np.linspace(0, 1, ni)[:, None]
@@ -386,7 +393,7 @@ def tape_stop(rng):
 
 
 def drone(rng, style):
-    length = rng.uniform(8, 14)
+    length = rng.uniform(5, 7)
     n = int(length * SR)
     t = np.arange(n) / SR
     root = midi_hz(rng.integers(26, 40))
@@ -521,12 +528,16 @@ def bass(rng, style, note):
         x = x * env_adsr(n, 0.01, 0.1, 1, 0.3)[:, None]
         x = x + stereo(sine(f, n) * 0.5 * env_adsr(n, 0.01, 0.1, 1, 0.3))
     elif style == "sub":
-        x = sine(f, n) * env_adsr(n, 0.005, 0.1, 0.9, 0.3)
+        x = sine(f, n) + rng.uniform(0, 0.3) * sine(2 * f, n)
+        x = drive(x * env_adsr(n, 0.005, 0.1, 0.9, rng.uniform(0.1, 0.6)), rng.uniform(1, 2.5))
     elif style == "808":
-        ff = f * (1 + 0.8 * np.exp(-t / 0.02))
-        x = drive(sine(ff, n) * env_exp(n, 0.9), 2)
+        ff = f * (1 + rng.uniform(0.3, 1.5) * np.exp(-t / rng.uniform(0.01, 0.06)))
+        x = drive(sine(ff, n) * env_exp(n, rng.uniform(0.35, 1.6)), rng.uniform(1, 5))
+        if rng.random() < 0.5:
+            x = x + 0.3 * spectral_filter(rng.standard_normal(n), 3000, "hp") * env_exp(n, 0.004)
     else:  # rolling : basse courte techno
-        x = spectral_filter(saw(f, n) + 0.5 * sine(f, n), 200 + 1500 * env_exp(n, 0.04), "lp", order=3) * env_exp(n, 0.12)
+        osc = saw(f, n) if rng.random() < 0.5 else square(f, n)
+        x = spectral_filter(osc + rng.uniform(0.2, 0.8) * sine(f, n), rng.uniform(120, 400) + rng.uniform(600, 3000) * env_exp(n, rng.uniform(0.02, 0.08)), "lp", order=3, resonance=rng.uniform(0, 1.5)) * env_exp(n, rng.uniform(0.06, 0.2))
     return x
 
 
@@ -552,6 +563,92 @@ def stab(rng, style, root):
     return reverb(spectral_filter(x, 6000, "lp"), rng, decay=1.5, mix=0.3)
 
 
+def fm(rng, note, ratio, index, decay, length, attack=0.002, feedback_env=True):
+    n = int(length * SR)
+    t = np.arange(n) / SR
+    f = midi_hz(note)
+    ienv = index * (env_exp(n, decay * 0.6) if feedback_env else np.ones(n))
+    mod = np.sin(2 * np.pi * f * ratio * t)
+    x = np.sin(2 * np.pi * f * t + ienv * mod)
+    return x * env_exp(n, decay, attack)
+
+
+def keys(rng, kind, note=ROOT):
+    if kind == "epiano":
+        x = fm(rng, note, 1.0, rng.uniform(1.2, 2.5), rng.uniform(0.8, 1.6), 3.0)
+        x = x + 0.25 * fm(rng, note, 14.0, 0.8, 0.05, 3.0)  # attaque « tine »
+        trem = 1 + 0.15 * np.sin(2 * np.pi * rng.uniform(3, 6) * np.arange(len(x)) / SR)
+        return reverb(pan_motion(stereo(x * trem), rng.uniform(3, 6), 0.4), rng, decay=1.5, mix=0.25)
+    if kind == "bell":
+        x = fm(rng, note, rng.choice([3.5, 2.76, 4.2]), rng.uniform(2, 4), rng.uniform(1.5, 3), 4.5)
+        return reverb(stereo(x, 0.5, rng), rng, decay=2.5, mix=0.35)
+    if kind == "organ":
+        n = int(2.5 * SR)
+        draw = rng.uniform(0, 1, 6) * np.array([1, 0.8, 0.6, 0.5, 0.3, 0.2])
+        x = sum(d * sine(midi_hz(note) * h, n) for d, h in zip(draw, (0.5, 1, 2, 3, 4, 6)))
+        x = x * env_adsr(n, 0.01, 0.05, 1, 0.1)
+        return reverb(pan_motion(stereo(x), 5.5, 0.3), rng, decay=1.8, mix=0.3)
+    # clavinet / clav
+    n = int(1.2 * SR)
+    x = square(midi_hz(note), n, 0.0) * rng.uniform(0.2, 1) + saw(midi_hz(note), n)
+    x = spectral_filter(x, rng.uniform(500, 1500) + rng.uniform(2000, 6000) * env_exp(n, rng.uniform(0.02, 0.1)), "bp", width=rng.uniform(0.8, 2), resonance=rng.uniform(0.5, 2))
+    return stereo(x * env_exp(n, rng.uniform(0.12, 0.4)), 0.3, rng)
+
+
+def synth_lead(rng, kind, note=ROOT):
+    n = int(rng.uniform(1.5, 2.5) * SR)
+    t = np.arange(n) / SR
+    vib = 1 + 0.005 * np.sin(2 * np.pi * 5.5 * t) * np.minimum(t / 0.4, 1)
+    f = midi_hz(note) * vib
+    if kind == "square":
+        x = square(f, n) + 0.5 * square(f * 1.005, n, 0.3)
+        x = stereo(spectral_filter(x, rng.uniform(1500, 5000), "lp", order=2, resonance=rng.uniform(0, 1.5)), 0.6, rng)
+    elif kind == "fm":
+        x = stereo(fm(rng, note, rng.choice([1.0, 2.0, 3.0]), rng.uniform(1, 4), 3.0, n / SR, attack=0.01, feedback_env=False), 0.6, rng)
+    elif kind == "acidlead":
+        x = spectral_filter(saw(f, n), 600 + 3500 * env_exp(n, 0.3), "lp", order=4, resonance=2.5)
+        x = stereo(drive(x, 2), 0.6, rng)
+    else:  # supersaw
+        x = supersaw(f, n, rng, voices=7, detune=rng.uniform(0.12, 0.3))
+        x = spectral_filter(x, 3000 + 4000 * env_exp(n, 0.3), "lp", order=2)
+    x = x * env_adsr(n, 0.01, 0.3, 0.75, 0.4)[:, None]
+    return reverb(x, rng, decay=rng.uniform(1.2, 2.5), mix=0.3)
+
+
+def pluck(rng, kind, note=ROOT):
+    n = int(1.6 * SR)
+    f = midi_hz(note)
+    if kind == "ks":  # corde pincée (Karplus-Strong vectorisé par blocs)
+        period = int(SR / f)
+        buf = rng.uniform(-1, 1, period)
+        out = np.empty(n)
+        damp = rng.uniform(0.990, 0.998)
+        for i in range(0, n, period):
+            m = min(period, n - i)
+            out[i : i + m] = buf[:m]
+            buf = damp * 0.5 * (buf + np.roll(buf, -1))
+        return reverb(stereo(out, 0.4, rng), rng, decay=1.0, mix=0.2)
+    osc = {"saw": saw, "square": square}[kind] if kind in ("saw", "square") else saw
+    x = osc(f, n) + 0.5 * osc(f * 2.003, n, 0.2)
+    x = spectral_filter(x, 300 + rng.uniform(3000, 9000) * env_exp(n, rng.uniform(0.03, 0.12)), "lp", order=2, resonance=rng.uniform(0, 1.5))
+    return reverb(stereo(x * env_exp(n, rng.uniform(0.15, 0.4)), 0.5, rng), rng, decay=1.3, mix=0.3)
+
+
+def wobble(rng, note=BASS_ROOT):
+    n = int(2.0 * SR)
+    t = np.arange(n) / SR
+    rate = rng.choice([1, 2, 3, 4, 6]) * 128 / 60 / 4
+    lfo = (0.5 - 0.5 * np.cos(2 * np.pi * rate * t)) ** rng.uniform(0.5, 2)
+    x = saw(midi_hz(note), n) * rng.uniform(0.3, 1) + square(midi_hz(note) * rng.choice([0.5, 1.0]), n)
+    x = drive(spectral_filter(x, rng.uniform(80, 250) + rng.uniform(1200, 4000) * lfo, "lp", order=4, resonance=rng.uniform(1, 3)), rng.uniform(1.5, 4))
+    return x * env_adsr(n, 0.005, 0.1, 1, 0.1)
+
+
+def fm_bass(rng, note=BASS_ROOT):
+    x = fm(rng, note, rng.choice([0.5, 1.0, 2.0]), rng.uniform(2, 5), rng.uniform(0.2, 0.6), 1.2)
+    return drive(x + 0.6 * sine(midi_hz(note), len(x)) * env_exp(len(x), 0.5), 1.5)
+
+
 def lead(rng, root):
     n = int(2.0 * SR)
     t = np.arange(n) / SR
@@ -562,19 +659,18 @@ def lead(rng, root):
 
 
 def pad(rng, root):
-    n = int(rng.uniform(6, 9) * SR)
+    n = int(rng.uniform(4, 5.5) * SR)
     t = np.arange(n) / SR
-    chords = [(0, 3, 7, 10, 14), (0, 7, 10, 15), (0, 5, 7, 12, 15), (0, 3, 7, 12)]
-    chord = chords[int(rng.integers(len(chords)))]
+    chord = (0,)  # une seule note (Do) : les pads restent tous sur la même note
     x = sum(supersaw(midi_hz(root + iv), n, rng, voices=5, detune=0.15) for iv in chord) / len(chord)
     lfo = 0.5 + 0.5 * np.sin(2 * np.pi * 0.15 * t)
     x = spectral_filter(x, 600 + 2500 * lfo, "lp", order=2)
-    x = x * env_adsr(n, 1.5, 0.5, 0.9, 2.5)[:, None]
-    return reverb(x, rng, decay=4, mix=0.5)
+    x = x * env_adsr(n, 1.2, 0.5, 0.9, 1.8)[:, None]
+    return reverb(x, rng, decay=3, mix=0.5)
 
 
 def atmosphere(rng):
-    length = rng.uniform(10, 16)
+    length = rng.uniform(5, 6.5)
     n = int(length * SR)
     t = np.arange(n) / SR
     x = spectral_filter(rng.standard_normal((n, 2)), 400 + 1500 * (0.5 + 0.5 * np.sin(2 * np.pi * 0.07 * t)), "bp", width=1.0) * 0.4
@@ -621,12 +717,12 @@ def sounds() -> Iterator[Sound]:
         return Sound(folder, name, fn, seed)
 
     # FX — transitions
-    riser_plan = [("noise", "Noise", 128, 4), ("noise", "Noise", 140, 2), ("noise", "Noise", 150, 8),
-                  ("synth", "Synth", 125, 4), ("synth", "Synth", 138, 8), ("synth", "Synth", 145, 2),
-                  ("tension", "Tension", 128, 8), ("tension", "Tension", 132, 4), ("tension", "Tension", 150, 4)]
+    riser_plan = [("noise", "Noise", 128, 4), ("noise", "Noise", 140, 2), ("noise", "Noise", 150, 4),
+                  ("synth", "Synth", 125, 4), ("synth", "Synth", 138, 4), ("synth", "Synth", 145, 2),
+                  ("tension", "Tension", 128, 4), ("tension", "Tension", 132, 2), ("tension", "Tension", 150, 4)]
     for i, (kind, label, bpm, bars) in enumerate(riser_plan, start=1):
         yield mk("FX/Risers", f"Riser {label} {i:02d} - {bars} mesures {bpm} BPM", lambda r, L=beats(bars * 4, bpm), k=kind: riser(r, L, k))
-    for k, (bars, bpm) in enumerate(((1, 128), (2, 138), (4, 128), (2, 150), (8, 132), (4, 145)), start=1):
+    for k, (bars, bpm) in enumerate(((1, 128), (2, 138), (4, 128), (2, 150), (4, 132), (4, 145)), start=1):
         yield mk("FX/Downlifters", f"Downlifter {k:02d} - {bars} mesures {bpm} BPM", lambda r, L=beats(bars * 4, bpm): downlifter(r, L))
     for style, label, count in (("clean", "Cinematic", 4), ("metal", "Metal", 4), ("dist", "Distorted", 4)):
         for k in range(1, count + 1):
@@ -675,18 +771,32 @@ def sounds() -> Iterator[Sound]:
     for k in range(1, 11):
         yield mk("Drums/Techno/Percussions", f"Perc {k:02d}", perc)
 
-    # Synthés : une note par son, des caractères différents
-    for style, label, notes in (("acid", "Acid Bass", (33, 36, 38, 41)), ("reese", "Reese Bass", (33, 38, 41)),
-                                ("sub", "Sub Bass", (36,)), ("808", "808 Bass", (33, 38, 41)), ("rolling", "Rolling Bass", (36, 39, 43))):
-        for k, note in enumerate(notes, start=1):
-            yield mk(f"Synths/Basses/{label}", f"{label} {k:02d} - {note_label(note)} - Techno", lambda r, s=style, nn=note: bass(r, s, nn))
-    for style, label, notes in (("dub", "Dub Chord Stab Lead", (45, 50, 53)), ("pluck", "Pluck", (48, 52, 55, 57)), ("stab", "Chord Stab Lead", (45, 52, 55))):
-        for k, note in enumerate(notes, start=1):
-            yield mk(f"Synths/{'Plucks' if style == 'pluck' else 'Stabs'}", f"{label} {k:02d} - {note_label(note)} - Techno", lambda r, s=style, nn=note: stab(r, s, nn))
-    for k, note in enumerate((57, 62, 65), start=1):
-        yield mk("Synths/Leads", f"Supersaw Lead {k:02d} - {note_label(note)} - Trance", lambda r, nn=note: lead(r, nn))
-    for k, note in enumerate((45, 48, 50, 53, 55), start=1):
-        yield mk("Synths/Pads", f"Pad {k:02d} - {note_label(note)} - Melodic Techno", lambda r, nn=note: pad(r, nn))
+    # Basses : toutes sur Do (Do 3 dans FL Studio), chacune avec son caractère
+    C = BASS_ROOT
+    for style, label, count in (("acid", "Acid Bass", 6), ("reese", "Reese Bass", 5), ("sub", "Sub Bass", 2),
+                                ("808", "808 Bass", 5), ("rolling", "Rolling Bass", 5)):
+        for k in range(1, count + 1):
+            yield mk(f"Synths/Basses/{label}", f"{label} {k:02d} - C", lambda r, s=style: bass(r, s, C))
+    for k in range(1, 6):
+        yield mk("Synths/Basses/Wobble Bass", f"Wobble Bass {k:02d} - C", wobble)
+    for k in range(1, 6):
+        yield mk("Synths/Basses/FM Bass", f"FM Bass {k:02d} - C", fm_bass)
+
+    # Synthés mélodiques : tous sur Do 5 (Do central)
+    for kind, label, count in (("supersaw", "Supersaw Lead", 5), ("square", "Square Lead", 4), ("fm", "FM Lead", 4), ("acidlead", "Acid Lead", 3)):
+        for k in range(1, count + 1):
+            yield mk("Synths/Leads", f"{label} {k:02d} - C", lambda r, kk=kind: synth_lead(r, kk))
+    for kind, label, count in (("saw", "Saw Pluck", 5), ("square", "Square Pluck", 4), ("ks", "String Pluck", 4)):
+        for k in range(1, count + 1):
+            yield mk("Synths/Plucks", f"{label} {k:02d} - C", lambda r, kk=kind: pluck(r, kk))
+    for style, label, count in (("dub", "Dub Chord Stab Lead", 4), ("stab", "Chord Stab Lead", 4)):
+        for k in range(1, count + 1):
+            yield mk("Synths/Stabs", f"{label} {k:02d} - C", lambda r, s=style: stab(r, s, ROOT))
+    for k in range(1, 9):
+        yield mk("Synths/Pads", f"Pad {k:02d} - C - Melodic Techno", lambda r: pad(r, ROOT))
+    for kind, label, count in (("epiano", "Electric Piano", 4), ("bell", "FM Bell Keys", 4), ("organ", "Organ", 4), ("clav", "Clav Keys", 3)):
+        for k in range(1, count + 1):
+            yield mk("Synths/Keys", f"{label} {k:02d} - C", lambda r, kk=kind: keys(r, kk))
 
 
 def pack_info() -> dict:

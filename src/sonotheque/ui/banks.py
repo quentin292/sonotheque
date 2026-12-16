@@ -7,9 +7,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QThread, Signal
+from PySide6.QtCore import QObject, Qt, QThread, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QDialog,
+    QInputDialog,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -111,9 +113,10 @@ class BanksDialog(QDialog):
         self.catalogue = packs.bundled_catalogue()
         v = QVBoxLayout(self)
         intro = QLabel(
-            "Ces banques sont téléchargées automatiquement depuis leur source d'origine, puis analysées et ajoutées "
-            "à ta bibliothèque. Toutes ont une licence vérifiée qui permet de les utiliser dans tes morceaux. "
-            "Pour les licences « crédit obligatoire », cite l'auteur si tu publies ta musique.",
+            "Ces banques sont téléchargées automatiquement depuis leur source d'origine, puis triées (un son par "
+            "instrument et articulation, sans boucles) et ajoutées à ta bibliothèque. Les banques « usage perso » "
+            "(Sonniss) sont téléchargées directement sur ton PC : tu peux les utiliser dans tes morceaux, mais pas "
+            "les redistribuer. Pour les licences « crédit obligatoire », cite l'auteur si tu publies ta musique.",
             wordWrap=True,
             objectName="muted",
         )
@@ -125,8 +128,10 @@ class BanksDialog(QDialog):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         head = self.table.horizontalHeader()
         head.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        for c in (0, 2, 3, 4):
+        for c in (0, 3, 4):
             head.setSectionResizeMode(c, QHeaderView.ResizeMode.ResizeToContents)
+        head.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
+        head.resizeSection(2, 240)
         v.addWidget(self.table, 1)
         self.total = QLabel(objectName="muted")
         v.addWidget(self.total)
@@ -135,13 +140,15 @@ class BanksDialog(QDialog):
         self.toggle_btn.clicked.connect(self._toggle)
         self.remove_btn = QPushButton("Supprimer du disque")
         self.remove_btn.clicked.connect(self._remove)
+        self.key_btn = QPushButton("Clé Freesound…")
+        self.key_btn.clicked.connect(self._freesound_key)
         folder_btn = QPushButton("Ouvrir le dossier des banques")
         folder_btn.clicked.connect(self._open_folder)
         self.install_btn = QPushButton("Installer maintenant", objectName="primary")
         self.install_btn.clicked.connect(self._install)
         close_btn = QPushButton("Fermer")
         close_btn.clicked.connect(self.accept)
-        for b in (self.toggle_btn, self.remove_btn, folder_btn):
+        for b in (self.toggle_btn, self.remove_btn, self.key_btn, folder_btn):
             row.addWidget(b)
         row.addStretch(1)
         row.addWidget(self.install_btn)
@@ -153,8 +160,10 @@ class BanksDialog(QDialog):
         self.refresh()
 
     def _state_label(self, state: packs.State, p: packs.Pack) -> str:
-        if state.is_disabled(p.id):
-            return "Désactivée"
+        if state.is_disabled(p):
+            return "Proposée (à activer)" if not p.default_enabled and p.id not in state.data["disabled"] else "Désactivée"
+        if p.archive == "freesound" and not state.freesound_token:
+            return "En attente de ta clé Freesound"
         entry = state.installed(p.id)
         if state.is_current(p):
             return f"Installée ({entry.get('sounds', 0)} sons)"
@@ -170,14 +179,18 @@ class BanksDialog(QDialog):
             label = self._state_label(state, p)
             if state.is_current(p):
                 installed_mb += p.size_mb
-            values = (p.name, p.description, p.license, _size(p.size_mb), label)
+            lic = ("Usage perso — " if p.personal else "") + p.license
+            values = (p.name, p.description, lic, _size(p.size_mb), label)
             for c, text in enumerate(values):
                 it = QTableWidgetItem(text)
                 it.setToolTip(f"{p.description}\nAuteur : {p.author}\nSource : {p.source_url}\nLicence : {p.license}" + (f"\nCrédit : {p.credit}" if p.credit else ""))
                 it.setData(Qt.ItemDataRole.UserRole, p.id)
                 self.table.setItem(r, c, it)
         total = sum(p.size_mb for p in self.catalogue)
-        self.total.setText(f"{len(self.catalogue)} banques, {_size(total)} au total, dont {_size(installed_mb)} installés.")
+        active = sum(p.size_mb for p in self.catalogue if not state.is_disabled(p))
+        self.total.setText(
+            f"{len(self.catalogue)} banques ({_size(total)}), {_size(active)} activées, dont {_size(installed_mb)} installés."
+        )
         self.install_btn.setEnabled(not self.controller.busy)
         self.install_btn.setText("Installation en cours…" if self.controller.busy else "Installer maintenant")
         self._sync_buttons()
@@ -191,15 +204,44 @@ class BanksDialog(QDialog):
         self.toggle_btn.setEnabled(p is not None)
         self.remove_btn.setEnabled(p is not None and not self.controller.busy)
         if p is not None:
-            self.toggle_btn.setText("Réactiver" if packs.State().is_disabled(p.id) else "Désactiver")
+            self.toggle_btn.setText("Activer" if packs.State().is_disabled(p) else "Désactiver")
 
     def _toggle(self) -> None:
         p = self._selected()
         if p is None:
             return
         state = packs.State()
-        state.set_disabled(p.id, not state.is_disabled(p.id))
+        state.set_disabled(p.id, not state.is_disabled(p))
         self.refresh()
+
+    def _freesound_key(self) -> None:
+        from sonotheque.library import freesound
+
+        state = packs.State()
+        box = QMessageBox(self)
+        box.setWindowTitle("Clé Freesound")
+        box.setText(
+            "Freesound demande une clé gratuite liée à ton compte.\n\n"
+            "1. Crée un compte sur freesound.org (ou connecte-toi).\n"
+            "2. Demande une clé sur la page qui va s'ouvrir (nom : Sonothèque, usage : personnel).\n"
+            "3. Copie la « Client secret/Api key » et colle-la à l'étape suivante."
+        )
+        box.setStandardButtons(QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel)
+        if box.exec() != QMessageBox.StandardButton.Ok:
+            return
+        QDesktopServices.openUrl(QUrl(freesound.APPLY_URL))
+        token, ok = QInputDialog.getText(self, "Clé Freesound", "Colle ta clé Freesound :", text=state.freesound_token)
+        if not ok:
+            return
+        token = token.strip()
+        if token and not freesound.check_token(token):
+            QMessageBox.warning(self, "Clé Freesound", "Cette clé est refusée par Freesound. Vérifie-la et réessaie.")
+            return
+        state.set_freesound_token(token)
+        self.refresh()
+        if token:
+            QMessageBox.information(self, "Clé Freesound", "Clé enregistrée. Les sons Freesound vont se télécharger.")
+            self._install()
 
     def _remove(self) -> None:
         p = self._selected()

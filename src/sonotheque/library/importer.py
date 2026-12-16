@@ -201,13 +201,15 @@ def import_folder(
     license: str | None = None,
     default_type: str | None = None,
     family: str | None = None,
+    files: list[Path] | None = None,
 ) -> ImportReport:
     """`source`, `license` : provenance enregistrée pour chaque son (par défaut : nom du dossier, droits non vérifiés).
-    `default_type`, `family` : utilisés quand le nom du fichier ne permet pas de deviner le type."""
+    `default_type`, `family` : utilisés quand le nom du fichier ne permet pas de deviner le type.
+    `files` : liste précise des fichiers à indexer (banques triées) ; par défaut tout le dossier."""
     from sonotheque.analysis.basic import analyse_file
 
     folder = Path(folder)
-    files = list(find_audio_files(folder))
+    files = list(find_audio_files(folder)) if files is None else [Path(f) for f in files]
     report = ImportReport()
     for i, path in enumerate(files, start=1):
         if should_stop and should_stop():

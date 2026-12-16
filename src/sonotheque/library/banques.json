@@ -1,14 +1,14 @@
 {
- "format": 1,
+ "format": 2,
  "packs": [
   {
    "id": "sonotheque-fx",
    "name": "Sonothèque FX & Techno",
-   "description": "436 sons créés par l'application : risers, downlifters, impacts, sub drops, reverse cymbals, whooshes, sweeps, lasers, glitches, tape stops, drones, braams, ambiances, kicks techno et hard techno, rumbles, claps, hats, percussions, basses acid/reese/808, stabs, plucks, leads, pads.",
+   "description": "174 sons, chacun avec son caractère, créés par l'application : risers, downlifters, impacts, sub drops, reverse cymbals, whooshes, sweeps, lasers, glitches, tape stops, drones, braams, ambiances, kicks techno et hard techno, rumbles, claps, hats, percussions, basses acid/reese/808, stabs, plucks, leads, pads.",
    "author": "Sonothèque",
    "url": "",
    "archive": "generated",
-   "size_mb": 400,
+   "size_mb": 200,
    "source": "Sonothèque (sons synthétisés par l'application)",
    "source_url": "https://github.com/quentin292/sonotheque",
    "license": "CC0 1.0 (domaine public)",
@@ -16,7 +16,8 @@
    "credit": "",
    "sound_type": null,
    "family": null,
-   "version": "1"
+   "version": "2",
+   "curation": "all"
   },
   {
    "id": "vcsl",
@@ -33,7 +34,8 @@
    "credit": "",
    "sound_type": null,
    "family": "instrument",
-   "version": "v1.2.2-RC"
+   "version": "v1.2.2-RC",
+   "curation": "notes"
   },
   {
    "id": "vsco2-ce",
@@ -48,9 +50,10 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Instruments orchestraux",
+   "sound_type": null,
    "family": "instrument",
-   "version": "1.1.0"
+   "version": "1.1.0",
+   "curation": "notes"
   },
   {
    "id": "salamander-grand-piano",
@@ -65,9 +68,10 @@
    "license": "CC BY 3.0",
    "license_status": "crédit obligatoire",
    "credit": "Salamander Grand Piano par Alexander Holm (CC BY 3.0)",
-   "sound_type": "Keys",
+   "sound_type": "Pianos",
    "family": "instrument",
-   "version": "3382bf9496bb"
+   "version": "3382bf9496bb",
+   "curation": "notes"
   },
   {
    "id": "splendid-grand-piano",
@@ -82,9 +86,10 @@
    "license": "Domaine public",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Keys",
+   "sound_type": "Pianos",
    "family": "instrument",
-   "version": "1c595d827b7f"
+   "version": "1c595d827b7f",
+   "curation": "notes"
   },
   {
    "id": "headroom-piano",
@@ -99,9 +104,10 @@
    "license": "CC BY 4.0",
    "license_status": "crédit obligatoire",
    "credit": "Headroom Piano par Bengt Nilsson (CC BY 4.0)",
-   "sound_type": "Keys",
+   "sound_type": "Pianos",
    "family": "instrument",
-   "version": "2a7df3f72522"
+   "version": "2a7df3f72522",
+   "curation": "notes"
   },
   {
    "id": "greg-sullivan-epianos",
@@ -116,9 +122,10 @@
    "license": "CC BY 3.0",
    "license_status": "crédit obligatoire",
    "credit": "E-Pianos par Greg Sullivan (CC BY 3.0)",
-   "sound_type": "Keys",
+   "sound_type": "Pianos électriques",
    "family": "instrument",
-   "version": "8c3e581acda3"
+   "version": "8c3e581acda3",
+   "curation": "notes"
   },
   {
    "id": "generaluser-gs",
@@ -135,7 +142,8 @@
    "credit": "",
    "sound_type": null,
    "family": "instrument",
-   "version": "684543d5e5ef"
+   "version": "684543d5e5ef",
+   "curation": "notes"
   },
   {
    "id": "ethan-winer-collection",
@@ -152,7 +160,8 @@
    "credit": "",
    "sound_type": null,
    "family": "instrument",
-   "version": "173e3f897a92"
+   "version": "173e3f897a92",
+   "curation": "notes"
   },
   {
    "id": "drumgizmo-drs-kit",
@@ -169,7 +178,8 @@
    "credit": "DRS Kit par l'équipe DrumGizmo (CC BY 4.0)",
    "sound_type": "Percussions",
    "family": "instrument",
-   "version": "b01448990a31"
+   "version": "b01448990a31",
+   "curation": "drumgizmo"
   },
   {
    "id": "drumgizmo-muldjord-kit",
@@ -186,24 +196,8 @@
    "credit": "Muldjord Kit par l'équipe DrumGizmo (CC BY 4.0)",
    "sound_type": "Percussions",
    "family": "instrument",
-   "version": "fc165714974a"
-  },
-  {
-   "id": "naked-drums",
-   "name": "Naked Drums",
-   "description": "Batterie acoustique sèche, sans traitement.",
-   "author": "Wilkinson Audio",
-   "url": "https://github.com/sfzinstruments/WilkinsonAudio.NakedDrums/archive/407732a548606ac715ad8f3fbac63d9f4df77c0d.zip",
-   "archive": "zip",
-   "size_mb": 1300,
-   "source": "Wilkinson Audio",
-   "source_url": "https://github.com/sfzinstruments/WilkinsonAudio.NakedDrums",
-   "license": "CC BY 4.0",
-   "license_status": "crédit obligatoire",
-   "credit": "Naked Drums par Wilkinson Audio (CC BY 4.0)",
-   "sound_type": "Percussions",
-   "family": "instrument",
-   "version": "407732a54860"
+   "version": "fc165714974a",
+   "curation": "drumgizmo"
   },
   {
    "id": "sams-sonor",
@@ -220,7 +214,8 @@
    "credit": "Sam's Sonor par Sam Greene (CC BY-SA 4.0)",
    "sound_type": "Percussions",
    "family": "instrument",
-   "version": "ef3e32058924"
+   "version": "ef3e32058924",
+   "curation": "notes"
   },
   {
    "id": "dim-cabasa",
@@ -237,7 +232,8 @@
    "credit": "Dim Cabasa par kinwie (CC BY 4.0)",
    "sound_type": "Percussions",
    "family": "instrument",
-   "version": "016457e51a3e"
+   "version": "016457e51a3e",
+   "curation": "notes"
   },
   {
    "id": "ixox-flute",
@@ -252,9 +248,10 @@
    "license": "CC BY 4.0",
    "license_status": "crédit obligatoire",
    "credit": "Ixox Flute par Xavier Hosxe (CC BY 4.0)",
-   "sound_type": "Instruments orchestraux",
+   "sound_type": "Bois",
    "family": "instrument",
-   "version": "0cc54468bb0d"
+   "version": "0cc54468bb0d",
+   "curation": "notes"
   },
   {
    "id": "mtg-solo-sax",
@@ -269,9 +266,10 @@
    "license": "CC BY 4.0",
    "license_status": "crédit obligatoire",
    "credit": "MTG Solo Sax par le Music Technology Group (CC BY 4.0)",
-   "sound_type": "Instruments orchestraux",
+   "sound_type": "Bois",
    "family": "instrument",
-   "version": "b494d256549b"
+   "version": "b494d256549b",
+   "curation": "notes"
   },
   {
    "id": "gtown-church",
@@ -286,9 +284,10 @@
    "license": "CC Sampling Plus 1.0",
    "license_status": "crédit obligatoire",
    "credit": "G-Town Church Sampling Project par Tobias Marberger (CC Sampling Plus 1.0)",
-   "sound_type": "Keys",
+   "sound_type": null,
    "family": "instrument",
-   "version": "6a1454ad43c2"
+   "version": "6a1454ad43c2",
+   "curation": "notes"
   },
   {
    "id": "kay-banjo",
@@ -305,7 +304,8 @@
    "credit": "Kay 5-String Banjo par FlameStudios (GPL-3.0)",
    "sound_type": "Plucks",
    "family": "instrument",
-   "version": "a773f1625db5"
+   "version": "a773f1625db5",
+   "curation": "notes"
   },
   {
    "id": "karoryfer-fashionbass",
@@ -322,7 +322,8 @@
    "credit": "",
    "sound_type": "Basses",
    "family": "instrument",
-   "version": "v1.001"
+   "version": "v1.001",
+   "curation": "notes"
   },
   {
    "id": "karoryfer-growlybass",
@@ -339,7 +340,8 @@
    "credit": "",
    "sound_type": "Basses",
    "family": "instrument",
-   "version": "v1.002"
+   "version": "v1.002",
+   "curation": "notes"
   },
   {
    "id": "karoryfer-black-and-blue-basses",
@@ -356,7 +358,8 @@
    "credit": "",
    "sound_type": "Basses",
    "family": "instrument",
-   "version": "v1.001"
+   "version": "v1.001",
+   "curation": "notes"
   },
   {
    "id": "karoryfer-pastabass",
@@ -373,7 +376,8 @@
    "credit": "",
    "sound_type": "Basses",
    "family": "instrument",
-   "version": "v1.101"
+   "version": "v1.101",
+   "curation": "notes"
   },
   {
    "id": "karoryfer-swagbass",
@@ -390,7 +394,8 @@
    "credit": "",
    "sound_type": "Basses",
    "family": "instrument",
-   "version": "v1.001"
+   "version": "v1.001",
+   "curation": "notes"
   },
   {
    "id": "karoryfer-sneakybass",
@@ -407,7 +412,8 @@
    "credit": "",
    "sound_type": "Basses",
    "family": "instrument",
-   "version": "v1.000"
+   "version": "v1.000",
+   "curation": "notes"
   },
   {
    "id": "karoryfer-war-tuba",
@@ -422,9 +428,10 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Instruments orchestraux",
+   "sound_type": "Cuivres",
    "family": "instrument",
-   "version": "v1.002"
+   "version": "v1.002",
+   "curation": "notes"
   },
   {
    "id": "karoryfer-gogodze-phu-2",
@@ -441,7 +448,8 @@
    "credit": "",
    "sound_type": "Percussions",
    "family": "instrument",
-   "version": "v1.001"
+   "version": "v1.001",
+   "curation": "notes"
   },
   {
    "id": "karoryfer-horse-pulse",
@@ -458,7 +466,8 @@
    "credit": "",
    "sound_type": "Percussions",
    "family": "instrument",
-   "version": "v1.000"
+   "version": "v1.000",
+   "curation": "notes"
   },
   {
    "id": "karoryfer-black-and-green-guitars",
@@ -473,9 +482,10 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": null,
+   "sound_type": "Guitares",
    "family": "instrument",
-   "version": "v1.000"
+   "version": "v1.000",
+   "curation": "notes"
   },
   {
    "id": "ganjo",
@@ -492,7 +502,450 @@
    "credit": "",
    "sound_type": "Plucks",
    "family": "instrument",
-   "version": "v1.000"
+   "version": "v1.000",
+   "curation": "notes"
+  },
+  {
+   "id": "sonniss-gdc-2026",
+   "name": "Sonniss GDC 2026",
+   "description": "Bundle GDC 2026 de Sonniss : FX professionnels (impacts, whooshes, ambiances, mécanique, science-fiction, foley…). Téléchargé directement depuis sonniss.com.",
+   "author": "Sonniss et éditeurs partenaires",
+   "url": "",
+   "urls": [
+    "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle1of5.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle2of5.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle3of5.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle4of5.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle5of5.zip"
+   ],
+   "archive": "zip",
+   "size_mb": 7470.0,
+   "source": "Sonniss (téléchargement direct sur ton PC)",
+   "source_url": "https://sonniss.com/gameaudiogdc",
+   "license": "Licence Sonniss GDC : libre de droits dans tes propres projets, redistribution des sons interdite",
+   "license_status": "usage perso / dans tes projets",
+   "credit": "",
+   "sound_type": null,
+   "family": "fx",
+   "version": "1",
+   "curation": "notes",
+   "default_enabled": true,
+   "personal": true
+  },
+  {
+   "id": "sonniss-gdc-2024",
+   "name": "Sonniss GDC 2024",
+   "description": "Bundle GDC 2024 de Sonniss : FX professionnels (impacts, whooshes, ambiances, mécanique, science-fiction, foley…). Téléchargé directement depuis sonniss.com.",
+   "author": "Sonniss et éditeurs partenaires",
+   "url": "",
+   "urls": [
+    "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle1of9.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle2of9.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle3of9.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle4of9.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle5of9.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle6of9.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle7of9.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle8of9.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle9of9.zip"
+   ],
+   "archive": "zip",
+   "size_mb": 23500.0,
+   "source": "Sonniss (téléchargement direct sur ton PC)",
+   "source_url": "https://sonniss.com/gameaudiogdc",
+   "license": "Licence Sonniss GDC : libre de droits dans tes propres projets, redistribution des sons interdite",
+   "license_status": "usage perso / dans tes projets",
+   "credit": "",
+   "sound_type": null,
+   "family": "fx",
+   "version": "1",
+   "curation": "notes",
+   "default_enabled": true,
+   "personal": true
+  },
+  {
+   "id": "sonniss-gdc-2021-2023",
+   "name": "Sonniss GDC 2021-2023",
+   "description": "Bundle GDC 2021-2023 de Sonniss : FX professionnels (impacts, whooshes, ambiances, mécanique, science-fiction, foley…). Téléchargé directement depuis sonniss.com.",
+   "author": "Sonniss et éditeurs partenaires",
+   "url": "",
+   "urls": [
+    "https://downloads.sonniss.com/Sonniss.com-GDC2023-GameAudioBundle1of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2023-GameAudioBundle2of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2023-GameAudioBundle3of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2023-GameAudioBundle4of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2023-GameAudioBundle5of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2023-GameAudioBundle6of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2023-GameAudioBundle7of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2023-GameAudioBundle8of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2023-GameAudioBundle9of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2023-GameAudioBundle10of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2023-GameAudioBundle11of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2023-GameAudioBundle12of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2023-GameAudioBundle13of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com-GDC2023-GameAudioBundle14of14.zip"
+   ],
+   "archive": "zip",
+   "size_mb": 38700.0,
+   "source": "Sonniss (téléchargement direct sur ton PC)",
+   "source_url": "https://sonniss.com/gameaudiogdc",
+   "license": "Licence Sonniss GDC : libre de droits dans tes propres projets, redistribution des sons interdite",
+   "license_status": "usage perso / dans tes projets",
+   "credit": "",
+   "sound_type": null,
+   "family": "fx",
+   "version": "1",
+   "curation": "notes",
+   "default_enabled": false,
+   "personal": true
+  },
+  {
+   "id": "sonniss-gdc-2020",
+   "name": "Sonniss GDC 2020",
+   "description": "Bundle GDC 2020 de Sonniss : FX professionnels (impacts, whooshes, ambiances, mécanique, science-fiction, foley…). Téléchargé directement depuis sonniss.com.",
+   "author": "Sonniss et éditeurs partenaires",
+   "url": "",
+   "urls": [
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202020%20-%20Game%20Audio%20Bundle%20Part1of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202020%20-%20Game%20Audio%20Bundle%20Part2of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202020%20-%20Game%20Audio%20Bundle%20Part3of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202020%20-%20Game%20Audio%20Bundle%20Part4of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202020%20-%20Game%20Audio%20Bundle%20Part5of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202020%20-%20Game%20Audio%20Bundle%20Part6of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202020%20-%20Game%20Audio%20Bundle%20Part7of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202020%20-%20Game%20Audio%20Bundle%20Part8of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202020%20-%20Game%20Audio%20Bundle%20Part9of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202020%20-%20Game%20Audio%20Bundle%20Part10of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202020%20-%20Game%20Audio%20Bundle%20Part11of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202020%20-%20Game%20Audio%20Bundle%20Part12of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202020%20-%20Game%20Audio%20Bundle%20Part13of14.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202020%20-%20Game%20Audio%20Bundle%20Part14of14.zip"
+   ],
+   "archive": "zip",
+   "size_mb": 48200.0,
+   "source": "Sonniss (téléchargement direct sur ton PC)",
+   "source_url": "https://sonniss.com/gameaudiogdc",
+   "license": "Licence Sonniss GDC : libre de droits dans tes propres projets, redistribution des sons interdite",
+   "license_status": "usage perso / dans tes projets",
+   "credit": "",
+   "sound_type": null,
+   "family": "fx",
+   "version": "1",
+   "curation": "notes",
+   "default_enabled": false,
+   "personal": true
+  },
+  {
+   "id": "sonniss-gdc-2019",
+   "name": "Sonniss GDC 2019",
+   "description": "Bundle GDC 2019 de Sonniss : FX professionnels (impacts, whooshes, ambiances, mécanique, science-fiction, foley…). Téléchargé directement depuis sonniss.com.",
+   "author": "Sonniss et éditeurs partenaires",
+   "url": "",
+   "urls": [
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202019%20-%20Game%20Audio%20Bundle%20Part%201of8.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202019%20-%20Game%20Audio%20Bundle%20Part%202of8.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202019%20-%20Game%20Audio%20Bundle%20Part%203of8.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202019%20-%20Game%20Audio%20Bundle%20Part%204of8.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202019%20-%20Game%20Audio%20Bundle%20Part%205of8.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202019%20-%20Game%20Audio%20Bundle%20Part%206of8.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202019%20-%20Game%20Audio%20Bundle%20Part%207of8.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202019%20-%20Game%20Audio%20Bundle%20Part%208of8.zip"
+   ],
+   "archive": "zip",
+   "size_mb": 26200.0,
+   "source": "Sonniss (téléchargement direct sur ton PC)",
+   "source_url": "https://sonniss.com/gameaudiogdc",
+   "license": "Licence Sonniss GDC : libre de droits dans tes propres projets, redistribution des sons interdite",
+   "license_status": "usage perso / dans tes projets",
+   "credit": "",
+   "sound_type": null,
+   "family": "fx",
+   "version": "1",
+   "curation": "notes",
+   "default_enabled": false,
+   "personal": true
+  },
+  {
+   "id": "sonniss-gdc-2018",
+   "name": "Sonniss GDC 2018",
+   "description": "Bundle GDC 2018 de Sonniss : FX professionnels (impacts, whooshes, ambiances, mécanique, science-fiction, foley…). Téléchargé directement depuis sonniss.com.",
+   "author": "Sonniss et éditeurs partenaires",
+   "url": "",
+   "urls": [
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202018%20-%20Game%20Audio%20Bundle%20Part%201of8.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202018%20-%20Game%20Audio%20Bundle%20Part%202of8.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202018%20-%20Game%20Audio%20Bundle%20Part%203of8.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202018%20-%20Game%20Audio%20Bundle%20Part%204of8.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202018%20-%20Game%20Audio%20Bundle%20Part%205of8.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202018%20-%20Game%20Audio%20Bundle%20Part%206of8.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202018%20-%20Game%20Audio%20Bundle%20Part%207of8.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202018%20-%20Game%20Audio%20Bundle%20Part%208of8.zip"
+   ],
+   "archive": "zip",
+   "size_mb": 29300.0,
+   "source": "Sonniss (téléchargement direct sur ton PC)",
+   "source_url": "https://sonniss.com/gameaudiogdc",
+   "license": "Licence Sonniss GDC : libre de droits dans tes propres projets, redistribution des sons interdite",
+   "license_status": "usage perso / dans tes projets",
+   "credit": "",
+   "sound_type": null,
+   "family": "fx",
+   "version": "1",
+   "curation": "notes",
+   "default_enabled": false,
+   "personal": true
+  },
+  {
+   "id": "sonniss-gdc-2017",
+   "name": "Sonniss GDC 2017",
+   "description": "Bundle GDC 2017 de Sonniss : FX professionnels (impacts, whooshes, ambiances, mécanique, science-fiction, foley…). Téléchargé directement depuis sonniss.com.",
+   "author": "Sonniss et éditeurs partenaires",
+   "url": "",
+   "urls": [
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202017%20-%20Game%20Audio%20Bundle%20Part%201of9.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202017%20-%20Game%20Audio%20Bundle%20Part%202of9.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202017%20-%20Game%20Audio%20Bundle%20Part%203of9.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202017%20-%20Game%20Audio%20Bundle%20Part%204of9.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202017%20-%20Game%20Audio%20Bundle%20Part%205of9.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202017%20-%20Game%20Audio%20Bundle%20Part%206of9.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202017%20-%20Game%20Audio%20Bundle%20Part%207of9.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202017%20-%20Game%20Audio%20Bundle%20Part%208of9.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202017%20-%20Game%20Audio%20Bundle%20Part%209of9.zip"
+   ],
+   "archive": "zip",
+   "size_mb": 19200.0,
+   "source": "Sonniss (téléchargement direct sur ton PC)",
+   "source_url": "https://sonniss.com/gameaudiogdc",
+   "license": "Licence Sonniss GDC : libre de droits dans tes propres projets, redistribution des sons interdite",
+   "license_status": "usage perso / dans tes projets",
+   "credit": "",
+   "sound_type": null,
+   "family": "fx",
+   "version": "1",
+   "curation": "notes",
+   "default_enabled": false,
+   "personal": true
+  },
+  {
+   "id": "sonniss-gdc-2016",
+   "name": "Sonniss GDC 2016",
+   "description": "Bundle GDC 2016 de Sonniss : FX professionnels (impacts, whooshes, ambiances, mécanique, science-fiction, foley…). Téléchargé directement depuis sonniss.com.",
+   "author": "Sonniss et éditeurs partenaires",
+   "url": "",
+   "urls": [
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202016-%20Game%20Audio%20Bundle%20Part%201of6.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202016-%20Game%20Audio%20Bundle%20Part%202of6.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202016-%20Game%20Audio%20Bundle%20Part%203of6.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202016-%20Game%20Audio%20Bundle%20Part%204of6.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202016-%20Game%20Audio%20Bundle%20Part%205of6.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%202016-%20Game%20Audio%20Bundle%20Part%206of6.zip"
+   ],
+   "archive": "zip",
+   "size_mb": 12900.0,
+   "source": "Sonniss (téléchargement direct sur ton PC)",
+   "source_url": "https://sonniss.com/gameaudiogdc",
+   "license": "Licence Sonniss GDC : libre de droits dans tes propres projets, redistribution des sons interdite",
+   "license_status": "usage perso / dans tes projets",
+   "credit": "",
+   "sound_type": null,
+   "family": "fx",
+   "version": "1",
+   "curation": "notes",
+   "default_enabled": false,
+   "personal": true
+  },
+  {
+   "id": "sonniss-gdc-2015",
+   "name": "Sonniss GDC 2015",
+   "description": "Bundle GDC 2015 de Sonniss : FX professionnels (impacts, whooshes, ambiances, mécanique, science-fiction, foley…). Téléchargé directement depuis sonniss.com.",
+   "author": "Sonniss et éditeurs partenaires",
+   "url": "",
+   "urls": [
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%20-%20Game%20Audio%20Bundle%201of5.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%20-%20Game%20Audio%20Bundle%202of5.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%20-%20Game%20Audio%20Bundle%203of5.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%20-%20Game%20Audio%20Bundle%204of5.zip",
+    "https://downloads.sonniss.com/Sonniss.com%20-%20GDC%20-%20Game%20Audio%20Bundle%205of5.zip"
+   ],
+   "archive": "zip",
+   "size_mb": 9000.0,
+   "source": "Sonniss (téléchargement direct sur ton PC)",
+   "source_url": "https://sonniss.com/gameaudiogdc",
+   "license": "Licence Sonniss GDC : libre de droits dans tes propres projets, redistribution des sons interdite",
+   "license_status": "usage perso / dans tes projets",
+   "credit": "",
+   "sound_type": null,
+   "family": "fx",
+   "version": "1",
+   "curation": "notes",
+   "default_enabled": false,
+   "personal": true
+  },
+  {
+   "id": "freesound-cc0",
+   "name": "Freesound CC0",
+   "description": "Sélection de sons CC0 de Freesound (FX, percussions, synthés, instruments), sans boucles. Demande ta clé Freesound gratuite.",
+   "author": "Communauté Freesound (auteurs dans credits.csv)",
+   "url": "",
+   "archive": "freesound",
+   "size_mb": 150,
+   "source": "Freesound (téléchargement sur ton PC avec ta clé)",
+   "source_url": "https://freesound.org",
+   "license": "CC0 1.0 (domaine public)",
+   "license_status": "libre",
+   "credit": "",
+   "sound_type": null,
+   "family": null,
+   "version": "1",
+   "curation": "notes",
+   "default_enabled": true,
+   "personal": false,
+   "queries": [
+    [
+     "FX/Risers",
+     "riser"
+    ],
+    [
+     "FX/Risers",
+     "uplifter"
+    ],
+    [
+     "FX/Downlifters",
+     "downlifter"
+    ],
+    [
+     "FX/Impacts",
+     "impact"
+    ],
+    [
+     "FX/Impacts",
+     "sub drop"
+    ],
+    [
+     "FX/Impacts",
+     "braam"
+    ],
+    [
+     "FX/Whooshes",
+     "whoosh"
+    ],
+    [
+     "FX/Sweeps",
+     "sweep"
+    ],
+    [
+     "FX/Reverses",
+     "reverse cymbal"
+    ],
+    [
+     "FX/Glitches",
+     "glitch"
+    ],
+    [
+     "FX/Tape stops",
+     "tape stop"
+    ],
+    [
+     "FX/Lasers",
+     "laser zap"
+    ],
+    [
+     "Textures/Drones",
+     "drone"
+    ],
+    [
+     "Textures/Bruits",
+     "noise texture"
+    ],
+    [
+     "Ambiances",
+     "atmosphere ambience"
+    ],
+    [
+     "Percussions/Kicks",
+     "kick drum one shot"
+    ],
+    [
+     "Percussions/Snares",
+     "snare one shot"
+    ],
+    [
+     "Percussions/Claps",
+     "clap"
+    ],
+    [
+     "Percussions/Hi-hats",
+     "hi-hat"
+    ],
+    [
+     "Percussions/Cymbales",
+     "crash cymbal"
+    ],
+    [
+     "Percussions/Toms",
+     "tom drum"
+    ],
+    [
+     "Percussions/Shakers",
+     "shaker"
+    ],
+    [
+     "Percussions/Percussions diverses",
+     "percussion hit"
+    ],
+    [
+     "Basses/808",
+     "808 bass"
+    ],
+    [
+     "Basses",
+     "bass synth one shot"
+    ],
+    [
+     "Synthés/Stabs",
+     "synth stab"
+    ],
+    [
+     "Plucks",
+     "pluck synth"
+    ],
+    [
+     "Pads",
+     "synth pad"
+    ],
+    [
+     "Leads",
+     "lead synth"
+    ],
+    [
+     "Voix/Vocal chops",
+     "vocal chop"
+    ],
+    [
+     "Keys/Pianos",
+     "piano note"
+    ],
+    [
+     "Keys/Orgues",
+     "organ chord"
+    ],
+    [
+     "Guitares",
+     "guitar note"
+    ],
+    [
+     "Instruments orchestraux/Cordes",
+     "strings staccato"
+    ],
+    [
+     "Instruments orchestraux/Cuivres",
+     "brass hit"
+    ],
+    [
+     "Instruments orchestraux/Bois",
+     "flute note"
+    ]
+   ]
   }
  ]
 }

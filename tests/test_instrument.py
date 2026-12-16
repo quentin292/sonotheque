@@ -168,3 +168,31 @@ def test_export_de_l_instrument(tmp_path, sf2, sfz):
     sf.write(wav, sine(60, 0.2), SR)
     assert export_instrument(wav, dest) == dest / "Kick.wav"
     assert export_instrument(wav, dest) == dest / "Kick (2).wav"  # ne remplace jamais un fichier
+
+
+def test_sfz_define_include_couches_et_variantes(tmp_path):
+    """Comme les vraies banques (Splendid Grand Piano, DrumGizmo) : macros, fichiers inclus, conditions."""
+    d = tmp_path / "Piano"
+    (d / "Samples").mkdir(parents=True)
+    (d / "Data").mkdir()
+    for n in ("pp C4", "ff C4", "rr2 C4", "res C4", "rel C4"):
+        sf.write(d / "Samples" / f"{n}.wav", sine(261.6, 0.3), SR)
+    (d / "Data" / "PP.txt").write_text("<region> key=60 sample=pp C4.$EXT\n")
+    (d / "Data" / "FF.txt").write_text(
+        "<region> key=60 sample=ff C4.$EXT seq_length=2 seq_position=1\n"
+        "<region> key=60 sample=rr2 C4.$EXT seq_length=2 seq_position=2\n"
+    )
+    (d / "Data" / "Res.txt").write_text("<region> key=60 sample=res C4.$EXT\n")
+    (d / "Piano.sfz").write_text(
+        "#define $EXT wav\n#define $DIR Data\n#define $RES 70\n"
+        "<control> default_path=Samples/ set_cc$RES=0\n"
+        "<group> locc64=65 // résonance : pédale enfoncée seulement\n#include \"$DIR/Res.txt\"\n"
+        "<group> lovel=1 hivel=64\n#define $DYN PP\n#include \"$DIR/$DYN.txt\"\n"
+        "<group> lovel=65 hivel=127 #define $DYN FF\n#include \"$DIR/$DYN.txt\"\n"
+        "<group> trigger=release\n<region> key=60 sample=rel C4.$EXT\n"
+    )
+    inst = ins.load(d / "Piano.sfz")
+    assert [z._data.path.name for z in inst.zones_for(60, 30)] == ["pp C4.wav"]
+    assert [z._data.path.name for z in inst.zones_for(60, 110)] == ["ff C4.wav"]
+    assert len(inst.zones) == 2
+    assert {p.name for p in ins.sfz_samples(d / "Piano.sfz")} == {f"{n}.wav" for n in ("pp C4", "ff C4", "rr2 C4", "res C4", "rel C4")}

@@ -29,9 +29,25 @@ class InstrumentError(RuntimeError):
     pass
 
 
+class _LazySample:
+    """Échantillon lu seulement à la première note qui en a besoin (un piano SFZ peut peser des centaines de Mo)."""
+
+    def __init__(self, path: Path, start: int, stop: int | None) -> None:
+        self.path, self.start, self.stop = path, start, stop
+        self._data: np.ndarray | None = None
+
+    def get(self) -> np.ndarray:
+        if self._data is None:
+            import soundfile as sf
+
+            data, _sr = sf.read(str(self.path), start=self.start, stop=self.stop, dtype="float32", always_2d=True)
+            self._data = data[:, :2]
+        return self._data
+
+
 @dataclass
 class Zone:
-    data: np.ndarray  # (n, canaux) float32
+    _data: np.ndarray | _LazySample  # (n, canaux) float32, ou lu à la demande
     sr: int
     root: float  # note MIDI d'origine (accord fin inclus)
     lokey: int = 0
@@ -42,6 +58,12 @@ class Zone:
     gain: float = 1.0
     pan: float = 0.0  # -1 gauche … +1 droite
     release: float = DEFAULT_RELEASE
+
+    @property
+    def data(self) -> np.ndarray:
+        if isinstance(self._data, _LazySample):
+            self._data = self._data.get()
+        return self._data
 
     def covers(self, note: int, velocity: int) -> bool:
         return self.lokey <= note <= self.hikey and self.lovel <= velocity <= self.hivel
@@ -225,7 +247,7 @@ class _SF2:
         release_tc = s16(38, -12000) + s16(38, 0, pgen)
         release = float(np.clip(2 ** (release_tc / 1200), 0.03, 4.0))
         return Zone(
-            data=data,
+            data,
             sr=int(rate) or 44100,
             root=root - cents / 100,
             lokey=lokey,
@@ -286,10 +308,77 @@ def _parse_opcodes(text: str) -> dict[str, str]:
     return out
 
 
-def parse_sfz(text: str) -> list[dict[str, str]]:
-    """Régions avec leurs réglages hérités (<control>, <global>, <master>, <group>)."""
-    text = re.sub(r"//[^\n]*", "", text)
+_DIRECTIVE_RE = re.compile(r'#define\s+(\$\w+)\s+(\S+)|#include\s+"([^"]+)"')
+_VAR_RE = re.compile(r"\$\w+")
+
+
+def preprocess_sfz(text: str, root_dir: Path, defines: dict[str, str] | None = None, depth: int = 0) -> str:
+    """Applique #define et #include (chemins relatifs au dossier du fichier .sfz principal)."""
+    defines = {} if defines is None else defines
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    text = re.sub(r"//[^\n]*", "", text)
+
+    def subst(chunk: str) -> str:
+        return _VAR_RE.sub(lambda m: defines.get(m.group(0), m.group(0)), chunk)
+
+    out, pos = [], 0
+    for m in _DIRECTIVE_RE.finditer(text):
+        out.append(subst(text[pos : m.start()]))
+        pos = m.end()
+        if m.group(1):
+            defines[m.group(1)] = subst(m.group(2))
+        elif depth < 16:
+            inc = root_dir / subst(m.group(3)).replace("\\", "/")
+            try:
+                out.append(preprocess_sfz(inc.read_text(encoding="utf-8", errors="replace"), root_dir, defines, depth + 1))
+            except OSError:
+                log.info("SFZ : fichier inclus introuvable : %s", inc)
+        out.append("\n")
+    out.append(subst(text[pos:]))
+    return "".join(out)
+
+
+def _cc_defaults(control: dict[str, str]) -> dict[int, float]:
+    """Valeurs de départ des contrôleurs MIDI (set_ccN, set_hdccN) ; les autres valent 0."""
+    cc: dict[int, float] = {}
+    for k, v in control.items():
+        m = re.fullmatch(r"set_(hd)?cc(\d+)", k)
+        if m:
+            try:
+                cc[int(m.group(2))] = float(v) * (127 if m.group(1) else 1)
+            except ValueError:
+                pass
+    return cc
+
+
+def _region_active(r: dict[str, str], cc: dict[int, float]) -> bool:
+    """Région jouée à l'attaque d'une note, contrôleurs au repos, premier tirage (pas de doublons)."""
+    if r.get("trigger", "attack") not in ("attack", "first"):
+        return False
+    if any(k.startswith(("on_locc", "on_hicc")) for k in r):
+        return False
+    try:
+        if float(r.get("lorand", 0)) > 0 or int(r.get("seq_position", 1)) != 1:
+            return False
+        for k, v in r.items():
+            m = re.fullmatch(r"(lo|hi)(?:hd)?cc(\d+)", k)
+            if m:
+                value = cc.get(int(m.group(2)), 0.0)
+                limit = float(v) * (127 if "hd" in k else 1)
+                if (m.group(1) == "lo" and value < limit) or (m.group(1) == "hi" and value > limit):
+                    return False
+    except ValueError:
+        return True
+    return True
+
+
+def parse_sfz(text: str, root_dir: Path | None = None, all_regions: bool = False) -> list[dict[str, str]]:
+    """Régions avec leurs réglages hérités (<control>, <global>, <master>, <group>).
+
+    Par défaut, seules les régions jouées normalement sont gardées (pas les variantes
+    aléatoires, les bruits de relâchement ni les micros d'ambiance coupés au départ).
+    """
+    text = preprocess_sfz(text, root_dir or Path("."))
     levels = {"control": {}, "global": {}, "master": {}, "group": {}}
     regions: list[dict[str, str]] = []
     parts = _HEADER_RE.split(text)
@@ -297,7 +386,10 @@ def parse_sfz(text: str) -> list[dict[str, str]]:
         header, body = parts[i].lower(), parts[i + 1]
         ops = _parse_opcodes(body)
         if header == "region":
-            regions.append({**levels["global"], **levels["master"], **levels["group"], **ops, "_default_path": levels["control"].get("default_path", "")})
+            region = {**levels["global"], **levels["master"], **levels["group"], **ops}
+            region["_default_path"] = levels["control"].get("default_path", "")
+            if all_regions or _region_active(region, _cc_defaults(levels["control"])):
+                regions.append(region)
         elif header in levels:
             levels[header] = ops
             if header == "global":
@@ -312,7 +404,7 @@ def sfz_samples(path: str | Path) -> list[Path]:
     p = Path(path)
     out = []
     try:
-        regions = parse_sfz(p.read_text(encoding="utf-8", errors="replace"))
+        regions = parse_sfz(p.read_text(encoding="utf-8", errors="replace"), p.parent, all_regions=True)
     except OSError:
         return []
     for r in regions:
@@ -324,20 +416,20 @@ def sfz_samples(path: str | Path) -> list[Path]:
 def load_sfz(path: Path) -> Instrument:
     import soundfile as sf
 
-    regions = parse_sfz(path.read_text(encoding="utf-8", errors="replace"))
-    cache: dict[Path, tuple[np.ndarray, int]] = {}
+    regions = parse_sfz(path.read_text(encoding="utf-8", errors="replace"), path.parent)
+    info: dict[Path, tuple[int, int]] = {}  # fichier -> (nombre d'échantillons, fréquence)
     zones: list[Zone] = []
     files: list[Path] = [path]
     for r in regions:
-        if "sample" not in r or r["sample"].startswith("*") or r.get("trigger", "attack") != "attack":
+        if "sample" not in r or r["sample"].startswith("*"):
             continue
         sample = (path.parent / r["_default_path"].replace("\\", "/") / r["sample"].replace("\\", "/")).resolve()
         try:
-            if sample not in cache:
-                data, sr = sf.read(str(sample), dtype="float32", always_2d=True)
-                cache[sample] = (data[:, :2], sr)
+            if sample not in info:
+                i = sf.info(str(sample))
+                info[sample] = (i.frames, i.samplerate)
                 files.append(sample)
-            data, sr = cache[sample]
+            frames, sr = info[sample]
 
             def note(name: str, default: int) -> int:
                 return sfz_note(r[name]) if name in r else default
@@ -348,7 +440,9 @@ def load_sfz(path: Path) -> Instrument:
             center = note("pitch_keycenter", key if key >= 0 else 60)
             cents = float(r.get("tune", 0)) + 100 * float(r.get("transpose", 0))
             offset = int(r.get("offset", 0))
-            end = int(r["end"]) + 1 if "end" in r else len(data)
+            end = min(frames, int(r["end"]) + 1) if "end" in r else frames
+            if end - offset < 2:
+                continue
             mode = r.get("loop_mode", r.get("loopmode", "no_loop"))
             loop = None
             ls, le = r.get("loop_start", r.get("loopstart")), r.get("loop_end", r.get("loopend"))
@@ -361,7 +455,7 @@ def load_sfz(path: Path) -> Instrument:
             continue
         zones.append(
             Zone(
-                data=data[offset:end],
+                _LazySample(sample, offset, end),
                 sr=sr,
                 root=center - cents / 100,
                 lokey=lokey,

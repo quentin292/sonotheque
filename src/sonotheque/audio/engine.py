@@ -71,6 +71,8 @@ class SamplerEngine:
         if not zones and inst.kind == "sample":
             zones = inst.zones
         vel = (velocity / 127) ** 1.5
+        for z in zones:
+            z.data  # noqa: B018 — lecture éventuelle du fichier hors du verrou audio
         with self._lock:
             self._held.add(note)
             for z in zones:

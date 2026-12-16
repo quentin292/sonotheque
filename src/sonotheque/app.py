@@ -97,6 +97,10 @@ class MainWindow(QMainWindow):
         if manual and res.state is not updater.UpdateState.READY:
             QMessageBox.information(self, "Mises à jour", res.message)
 
+    def closeEvent(self, event) -> None:  # noqa: N802 (API Qt)
+        self.updates.shutdown()
+        super().closeEvent(event)
+
     def _about(self) -> None:
         QMessageBox.about(
             self,

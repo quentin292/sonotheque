@@ -18,7 +18,7 @@ def test_updates_unavailable_from_sources():
     assert check_and_download().state is UpdateState.UNAVAILABLE
 
 
-def test_main_window_starts(tmp_path, monkeypatch, qtbot=None):
+def test_main_window_starts(tmp_path, monkeypatch):
     monkeypatch.setenv("SONOTHEQUE_DATA_DIR", str(tmp_path))
     from PySide6.QtWidgets import QApplication
 
@@ -29,5 +29,13 @@ def test_main_window_starts(tmp_path, monkeypatch, qtbot=None):
     window.show()
     app.processEvents()
     assert "Sonothèque" in window.windowTitle()
-    window.updates.check()  # n'est pas relancée si déjà en cours
+    # La vérification se termine sans bloquer ni planter (hors installation : indisponible).
+    import time
+
+    deadline = time.monotonic() + 20
+    while window.updates.busy and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert not window.updates.busy
+    assert window.restart_button.isHidden()
     window.close()

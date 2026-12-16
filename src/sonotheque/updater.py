@@ -114,6 +114,12 @@ class UpdateController(QObject):
         self._worker.finished.connect(self._on_finished)
         self._thread.start()
 
+    def shutdown(self) -> None:
+        """Attend la fin d'une vérification en cours (appelé à la fermeture)."""
+        if self._thread is not None:
+            self._thread.quit()
+            self._thread.wait(10_000)
+
     def _on_finished(self, res: UpdateResult) -> None:
         assert self._thread is not None
         self._thread.quit()

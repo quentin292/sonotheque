@@ -27,7 +27,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Déterminer la version
         run: |
@@ -36,7 +36,7 @@ jobs:
           sed -i "s/^__version__ = .*/__version__ = \"$V\"/" src/sonotheque/__init__.py
           grep __version__ src/sonotheque/__init__.py
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -56,7 +56,7 @@ jobs:
           --collect-all velopack
           packaging/launcher.py
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "8.0.x"
 

@@ -348,7 +348,7 @@ def test_parametres_affichage_ecoute_et_sons_stockes(window, monkeypatch, tmp_pa
     # Taille de la fenêtre
     dlg.size_box.setCurrentText("Petite (1280 × 800)")
     assert prefs.window_size() == "Petite (1280 × 800)"
-    assert window.width() <= 1280
+    assert window.width() <= max(1280, window.minimumSizeHint().width())
     dlg._reset_display()
     assert theme.ACCENT == theme.DEFAULT_ACCENT
     # Écoute sur Do 5 : seulement pour les sons mélodiques

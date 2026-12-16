@@ -31,9 +31,10 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-BALANCE_VERSION = 1
-THEME_CAP = 300  # sons au plus par thème
-SIMILARITY = 0.97  # similarité (empreintes centrées-réduites) au-dessus de laquelle deux sons sont « trop similaires »
+BALANCE_VERSION = 2
+THEME_CAP = 150  # sons au plus par thème
+SMALL_THEME_CAP = {"Autres": 60}
+SIMILARITY = 0.95  # similarité (empreintes centrées-réduites) au-dessus de laquelle deux sons sont « trop similaires »
 BANDS = 32
 
 THEMES: dict[str, str] = {
@@ -108,7 +109,27 @@ class FingerprintCache:
                 self.data = dict(zip(z["keys"].tolist(), z["vectors"]))
         except Exception:  # noqa: BLE001
             self.data = {}
+        self.quality: dict[str, tuple[float, bool]] = {}
+        try:
+            with np.load(path, allow_pickle=False) as z:
+                self.quality = {k: (float(v[0]), bool(v[1])) for k, v in zip(z["qkeys"].tolist(), z["qvalues"])}
+        except Exception:  # noqa: BLE001
+            self.quality = {}
         self.dirty = False
+
+    def get_quality(self, path: str, theme: str, sub: str) -> tuple[float, bool]:
+        """Note de qualité (0..1) et validité, selon le thème (un FX peut démarrer en douceur, une basse être sourde)."""
+        from sonotheque.library.quality import QUALITY_VERSION, measure
+
+        flags = quality_flags(theme, sub)
+        k = self.key(path)
+        if k is None:
+            return 0.0, False
+        qk = hashlib.sha1(f"{k}|{flags}|{QUALITY_VERSION}".encode()).hexdigest()
+        if qk not in self.quality:
+            self.quality[qk] = measure(path, *flags).as_tuple()
+            self.dirty = True
+        return self.quality[qk]
 
     @staticmethod
     def key(path: str) -> str | None:
@@ -135,12 +156,24 @@ class FingerprintCache:
         keys = np.array(list(self.data), dtype="U40")
         vectors = np.stack(list(self.data.values())) if self.data else np.zeros((0, BANDS * 2 + 17), np.float32)
         tmp = self.path.with_suffix(".tmp.npz")
-        np.savez_compressed(tmp, keys=keys, vectors=vectors)
+        qkeys = np.array(list(self.quality), dtype="U40")
+        qvalues = np.array([[v[0], float(v[1])] for v in self.quality.values()], np.float32).reshape(-1, 2)
+        np.savez_compressed(tmp, keys=keys, vectors=vectors, qkeys=qkeys, qvalues=qvalues)
         tmp.replace(self.path)
         self.dirty = False
 
 
 # ───────────────────────── passage d'équilibrage ─────────────────────────
+
+INSTRUMENT_EXT = {".sf2", ".sfz", ".sf3"}
+DARK_SUBS = {"Kicks", "808", "Sub-basses", "Toms"}
+
+
+def quality_flags(theme: str, sub: str) -> tuple[bool, bool, bool]:
+    """(son grave, vérifier le démarrage, vérifier le souffle) selon le thème."""
+    soft = theme in ("FX", "Textures et ambiances")
+    bass = soft or theme == "Basses" or sub in DARK_SUBS
+    return bass, not soft, not soft
 
 
 def _stable(path: str) -> str:
@@ -166,16 +199,23 @@ def rebalance(
         cats[sid].append(cat)
     cache = FingerprintCache(root / "empreintes.npz")
     by_theme: dict[str, list[tuple]] = defaultdict(list)
+    drop: list[int] = []
     for i, (sid, path, source, sound_type) in enumerate(rows):
         if should_stop and should_stop():
             cache.save()
             return {}
         if progress and i % 50 == 0:
             progress(f"Tri de la bibliothèque : {i}/{len(rows)}", i / max(len(rows), 1))
+        if Path(path).suffix.lower() in INSTRUMENT_EXT:
+            continue  # instruments jouables (SF2/SFZ) : toujours gardés, hors quotas
         categories = cats.get(sid) or ([sound_type] if sound_type else [])
         theme = theme_of(categories)
         sub = next((c for c in categories if c in THEMES and c != theme), categories[0] if categories else "")
-        by_theme[theme].append((sid, path, source or "", sub, cache.get(path)))
+        score, ok = cache.get_quality(path, theme, sub)
+        if not ok:
+            drop.append(sid)
+            continue
+        by_theme[theme].append((sid, path, source or "", sub, cache.get(path), score))
     cache.save()
 
     # Empreintes centrées-réduites sur l'ensemble : ce qui distingue vraiment les sons pèse le plus.
@@ -190,36 +230,61 @@ def rebalance(
             z = (v - mu) / sd
             return z / (np.linalg.norm(z) + 1e-9)
 
-        by_theme = {th: [(*it[:4], norm(it[4])) for it in items] for th, items in by_theme.items()}
-    drop: list[int] = []
+        by_theme = {th: [(*it[:4], norm(it[4]), it[5]) for it in items] for th, items in by_theme.items()}
+    bad = len(drop)
     kept_count: dict[str, int] = {}
     for theme, items in by_theme.items():
-        # Ordre de préférence : on alterne banques et sous-catégories (variété), ordre stable.
-        buckets: dict[tuple, list[tuple]] = defaultdict(list)
-        for it in sorted(items, key=lambda t: _stable(t[1])):
-            buckets[(it[2], it[3])].append(it)
-        order: list[tuple] = []
-        queues = [list(b) for _, b in sorted(buckets.items())]
-        while any(queues):
-            for q in queues:
-                if q:
-                    order.append(q.pop(0))
-        kept_vecs: list[np.ndarray] = []
-        kept = 0
-        for sid, _path, _src, _sub, vec in order:
-            if kept >= cap:
-                drop.append(sid)
-                continue
-            if vec is not None and kept_vecs:
-                sims = np.stack(kept_vecs) @ vec
-                if float(sims.max()) >= threshold:
-                    drop.append(sid)
-                    continue
-            if vec is not None:
-                kept_vecs.append(vec)
-            kept += 1
+        limit = min(cap, SMALL_THEME_CAP.get(theme, cap))
+        kept = _pick(items, limit, threshold, drop)
         kept_count[theme] = kept
     with conn:
         conn.executemany("DELETE FROM sounds WHERE id = ?", [(i,) for i in drop])
-    log.info("Équilibrage : %d sons retirés, gardés par thème : %s", len(drop), kept_count)
+    log.info("Équilibrage : %d sons retirés (dont %d de qualité insuffisante), gardés par thème : %s",
+             len(drop), bad, kept_count)
     return kept_count
+
+
+def _pick(items: list[tuple], limit: int, threshold: float, drop: list[int]) -> int:
+    """Choisit au plus `limit` sons : les meilleurs d'abord, sans doublon, en variant banques et sous-catégories.
+
+    Chaque son déjà gardé d'une même banque (ou d'une même sous-catégorie)
+    fait baisser l'attrait des suivants : une banque excellente ne prend pas
+    toute la place, mais un son médiocre ne passe pas devant un bon juste
+    pour faire nombre.
+    """
+    by_src: dict[str, list[tuple]] = defaultdict(list)
+    for it in sorted(items, key=lambda t: (-t[5], _stable(t[1]))):
+        by_src[it[2]].append(it)
+    heads = {src: 0 for src in by_src}
+    n_src: dict[str, int] = defaultdict(int)
+    n_sub: dict[str, int] = defaultdict(int)
+    src_step = 0.6 / max(limit * 0.25, 1)  # une banque à 25 % du thème perd 0,6 point
+    sub_step = 0.3 / max(limit * 0.2, 1)
+    kept_vecs: list[np.ndarray] = []
+    kept = 0
+    while True:
+        best, best_src = None, None
+        for src, queue in by_src.items():
+            i = heads[src]
+            if i >= len(queue):
+                continue
+            it = queue[i]
+            eff = it[5] - src_step * n_src[src] - sub_step * n_sub[it[3]]
+            if best is None or eff > best[0]:
+                best, best_src = (eff, it), src
+        if best is None:
+            break
+        heads[best_src] += 1
+        sid, _path, src, sub, vec, _score = best[1]
+        if kept >= limit:
+            drop.append(sid)
+            continue
+        if vec is not None and kept_vecs and float((np.stack(kept_vecs) @ vec).max()) >= threshold:
+            drop.append(sid)
+            continue
+        if vec is not None:
+            kept_vecs.append(vec)
+        kept += 1
+        n_src[src] += 1
+        n_sub[sub] += 1
+    return kept

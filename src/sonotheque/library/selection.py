@@ -18,17 +18,19 @@ Deux méthodes :
 
 from __future__ import annotations
 
+import logging
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
 AUDIO_EXT = {".wav", ".aif", ".aiff", ".flac", ".ogg", ".mp3"}
-CURATION_VERSION = 2
+CURATION_VERSION = 3
 TARGET_NOTE = 60  # Do 5 dans FL Studio (C4 en notation scientifique)
 MAX_SECONDS = 10.0  # au-delà, ce n'est plus un son isolé
 BPM_NAME_RE = re.compile(r"(?<!\d)\d{2,3}\s*-?\s*bpm", re.I)
 RENDER_DIR = "_Sonotheque"
+log = logging.getLogger(__name__)
 
 # Fichiers écartés : boucles, phrases musicales, bruits de relâchement / mécaniques.
 EXCLUDE_RE = re.compile(
@@ -146,7 +148,7 @@ def plan_notes(folder: Path, candidates: list[Path] | None = None) -> list[Path]
     return [folder / pick(g) for g in groups.values()]
 
 
-def instruments(folder: Path) -> tuple[list[Path], set[Path]]:
+def instruments(folder: Path, dedupe: bool = True) -> tuple[list[Path], set[Path]]:
     """SF2/SFZ à garder et échantillons qu'ils utilisent.
 
     Un SFZ dont tous les échantillons figurent déjà dans un autre SFZ (variante
@@ -156,13 +158,29 @@ def instruments(folder: Path) -> tuple[list[Path], set[Path]]:
     from sonotheque.audio.instrument import sfz_samples
 
     sf2 = sorted(p for p in folder.rglob("*") if p.suffix.lower() in (".sf2", ".sf3") and p.is_file())
-    sfz = {p: set(sfz_samples(p)) for p in sorted(folder.rglob("*.sfz")) if p.is_file()}
+    files = [p for p in sorted(folder.rglob("*.sfz")) if p.is_file()]
+    # Fragments inclus par un autre SFZ (#include) : pas des instruments à part entière.
+    included: set[str] = set()
+    for p in files:
+        try:
+            text = p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for inc in re.findall(r'#include\s+"([^"]+)"', text):
+            included.add(Path(inc.replace("\\", "/")).name.lower())
+    sfz = {p: set(sfz_samples(p)) for p in files}
     used: set[Path] = set().union(*sfz.values()) if sfz else set()
+    for p in list(sfz):
+        found = {q for q in sfz[p] if q.exists()}
+        if p.name.lower() in included or len(found) < 0.8 * len(sfz[p]):
+            sfz[p] = set()  # fragment, ou échantillons introuvables : instrument injouable
+        else:
+            sfz[p] = found
     kept: list[Path] = []
     for p in sorted(sfz, key=lambda q: (-len(sfz[q]), len(str(q)), str(q))):
         if not sfz[p]:
             continue
-        if any(sfz[p] <= sfz[k] for k in kept):
+        if dedupe and any(sfz[p] <= sfz[k] for k in kept):
             continue
         kept.append(p)
     return sf2 + sorted(kept), used
@@ -238,6 +256,116 @@ def render_mix(mix: Mix, out: Path) -> Path:
     return out
 
 
+KIT_VELOCITY = 110
+# Abréviations courantes des kits SFZ -> noms parlants (en anglais, comme dans FL Studio).
+PIECE_NAMES = {
+    "sn": "Snare", "snare": "Snare", "ss": "Sidestick", "sidestick": "Sidestick", "sr": "Rimshot",
+    "rim": "Rimshot", "rimshot": "Rimshot", "sb": "Snare Brush", "sm": "Snare Muted", "kd": "Kick", "bd": "Kick",
+    "kick": "Kick", "kdrum": "Kick", "hh": "Hi-Hat", "hhc": "Hi-Hat Closed", "hho": "Hi-Hat Open",
+    "hhp": "Hi-Hat Pedal", "tom": "Tom", "ft": "Floor Tom", "rd": "Ride", "ride": "Ride", "cr": "Crash",
+    "crash": "Crash", "ch": "China", "china": "China", "spl": "Splash", "splash": "Splash", "cb": "Cowbell",
+    "k": "Kick", "ht": "Hi-Hat", "cn": "China", "ed": "Edge", "bl": "Bell", "rds": "Ride 2", "crs": "Crash 2",
+}
+NOTE_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+
+
+KIT_DROP_TOKEN = re.compile(r"^(v|vl|vel|rr|l|layer)?\d+$|^(top|btm|bottom|reso|sub|in|out|dry|wet)$", re.I)
+
+
+def piece_name(stem: str) -> str:
+    """« t22_vl7_rr1 » -> « Tom 22 », « sn_center_vl5 » -> « Snare Center »."""
+    words = []
+    for tok in re.split(r"[\s_\-.]+", stem):
+        low = tok.lower()
+        if not tok or KIT_DROP_TOKEN.match(tok) or low in MIC_TOKENS:
+            continue
+        m = re.fullmatch(r"t(\d{1,2})", low)
+        if m:
+            words.append(f"Tom {m.group(1)}")
+        else:
+            words.append(PIECE_NAMES.get(low, tok.capitalize()))
+    out: list[str] = []
+    for w in words:  # « Snare Snare Brush » -> « Snare Brush »
+        if out and w.split()[0] == out[-1].split()[-1]:
+            w = " ".join(w.split()[1:])
+        if w:
+            out.append(w)
+    return " ".join(out)[:60]
+
+
+def plan_kit(folder: Path) -> list[tuple[Path, int, str]]:
+    """Kits de batterie SFZ : (instrument, touche, nom) pour chaque élément frappé (une touche = un élément).
+
+    Seuls les SFZ « complets » sont gardés (pas les variantes) ; un élément
+    déjà rendu depuis un autre SFZ (même échantillons) n'est pas répété.
+    """
+    from sonotheque.audio.instrument import InstrumentError, load_sfz
+
+    insts, _used = instruments(folder, dedupe=False)  # chaque programme = une caisse claire, un kit…
+    plan: list[tuple[Path, int, str]] = []
+    seen: set[frozenset] = set()
+    for sfz in [p for p in insts if p.suffix.lower() == ".sfz"]:
+        try:
+            inst = load_sfz(sfz)
+        except (InstrumentError, OSError, ValueError) as exc:
+            log.warning("Kit %s illisible : %s", sfz, exc)
+            continue
+        # Un élément = une touche, ou une petite plage de touches (variantes d'une même frappe).
+        keys = sorted({z.lokey for z in inst.zones if z.hikey - z.lokey <= 4})
+        for key in keys:
+            zones = [z for z in inst.zones_for(key, KIT_VELOCITY) if z.hikey - z.lokey <= 4]
+            if not zones:
+                continue
+            files = frozenset(str(getattr(z._data, "path", id(z))) for z in zones)
+            if files in seen:
+                continue
+            seen.add(files)
+            first = getattr(zones[0]._data, "path", None)
+            if first is not None and (EXCLUDE_RE.search(first.stem.replace("_", " ")) or EXCLUDE_LOOP_RE.search(first.stem)):
+                continue  # bruits de relâchement, boucles
+            piece = piece_name(first.stem) if first is not None else ""
+            piece = piece or f"{NOTE_NAMES[key % 12]}{key // 12 - 1}"
+            program = re.sub(r"^\d+\s*[-_ ]\s*", "", sfz.stem).replace("_", " ").strip() or sfz.stem
+            plan.append((sfz, key, f"{program} {piece}"))
+    return plan
+
+
+def render_kit_hit(sfz: Path, key: int, out: Path, sr: int = 44100) -> Path | None:
+    """Joue un élément du kit (frappe forte, micros mélangés comme le prévoit le SFZ) dans un WAV."""
+    import numpy as np
+    import soundfile as sf
+
+    from sonotheque.audio.engine import SamplerEngine
+    from sonotheque.audio.instrument import load_sfz
+
+    inst = load_sfz(sfz)
+    zones = [z for z in inst.zones_for(key, KIT_VELOCITY)]
+    if not zones:
+        return None
+    length = max(len(z.data) / z.sr for z in zones)
+    seconds = min(max(length, 0.2), MAX_SECONDS - 0.5)
+    eng = SamplerEngine(sr)
+    eng.set_instrument(inst)
+    eng.volume = 1.0
+    eng.note_on(key, KIT_VELOCITY)
+    x = eng.render(int(sr * seconds))
+    eng.note_off(key)
+    x = np.concatenate([x, eng.render(int(sr * 0.3))])
+    level = np.abs(x).max(1)
+    peak = float(level.max())
+    if peak <= 1e-5:
+        return None
+    end = int(np.flatnonzero(level > peak * 10 ** (-70 / 20)).max()) + 1
+    x = x[: max(end, int(0.05 * sr))]
+    fade = min(len(x) // 4, int(0.02 * sr))
+    if fade:
+        x[-fade:] *= np.linspace(1, 0, fade)[:, None]
+    x = x / peak * 10 ** (-1 / 20)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    sf.write(str(out), x.astype(np.float32), sr, subtype="PCM_24", format="WAV")
+    return out
+
+
 def duration(path: Path) -> float | None:
     import soundfile as sf
 
@@ -265,7 +393,19 @@ def select(folder: Path, mode: str = "notes") -> list[Path]:
     free = [p for p in audio if p.resolve() not in used and RENDER_DIR not in p.relative_to(folder).parts]
     if mode == "drumgizmo":
         free = [p for p in free if not DG_RE.match(p.stem)]  # couverts par les rendus multi-micros
-    out = insts + [p for p in plan_notes(folder, free) if short_enough(p)]
+    out = insts + ([] if mode == "kit" else [p for p in plan_notes(folder, free) if short_enough(p)])
+    if mode == "kit":
+        names: set[str] = set()
+        for sfz, key, name in plan_kit(folder):
+            safe = re.sub(r'[<>:"/\\|?*]+', " ", name).strip()
+            base, n = safe, 1
+            while safe.lower() in names:
+                n += 1
+                safe = f"{base} {n}"
+            names.add(safe.lower())
+            target = folder / RENDER_DIR / f"{safe}.wav"
+            if target.exists() or render_kit_hit(sfz, key, target):
+                out.append(target)
     if mode == "drumgizmo":
         for mix in plan_drumgizmo(folder):
             target = folder / RENDER_DIR / f"{mix.name}.wav"

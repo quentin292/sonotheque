@@ -78,3 +78,84 @@ def test_tout_supprimer_puis_verifier(tmp_path, conn):
     assert not packs.auto_enabled(root) or True  # coupé pendant les tests de toute façon
     packs.verify(root, [pack])
     assert not packs.State(root).paused
+
+
+def _write(path: Path, x: np.ndarray, sr: int = 44100, subtype: str = "PCM_24") -> str:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    sf.write(str(path), x.astype(np.float32), sr, subtype=subtype)
+    return str(path)
+
+
+def _pluck(sr: int = 44100, seconds: float = 1.5) -> np.ndarray:
+    t = np.arange(int(sr * seconds)) / sr
+    x = sum(np.sin(2 * np.pi * 261.63 * k * t) / k for k in range(1, 40) if 261.63 * k < sr / 2.2)
+    return 0.5 * x / np.abs(x).max() * np.exp(-t / 0.3)
+
+
+def test_controle_qualite(tmp_path):
+    from sonotheque.library.quality import measure
+
+    rng = np.random.default_rng(0)
+    clean = _pluck()
+    good = measure(_write(tmp_path / "good.wav", clean))
+    assert good.ok and good.score > 0.9, good
+
+    hiss = clean + 0.02 * rng.standard_normal(len(clean))
+    assert "souffle" in measure(_write(tmp_path / "hiss.wav", hiss)).reasons
+
+    late = np.concatenate([np.zeros(int(0.5 * 44100)), clean])
+    assert not measure(_write(tmp_path / "late.wav", late)).ok
+    assert measure(_write(tmp_path / "riser.wav", late), check_start=False).ok  # un FX peut démarrer en douceur
+
+    clipped = np.clip(clean * 8, -1, 1)
+    assert "saturé" in measure(_write(tmp_path / "clip.wav", clipped)).reasons
+
+    assert not measure(_write(tmp_path / "lofi.wav", _pluck(11025), 11025, "PCM_16")).ok
+
+    t = np.arange(44100) / 44100
+    dull = 0.5 * np.sin(2 * np.pi * 261.63 * t) * np.exp(-t / 0.3)
+    q = measure(_write(tmp_path / "dull.wav", dull))
+    assert q.ok and q.score < good.score and "étouffé" in q.reasons
+    assert "étouffé" not in measure(_write(tmp_path / "sub.wav", dull), bass=True).reasons
+
+
+def test_retire_les_banques_sorties_du_catalogue(tmp_path, conn):
+    root = tmp_path / "banques"
+    (root / "vieille").mkdir(parents=True)
+    tone(root / "vieille/Kick.wav", 55)
+    state = packs.State(root)
+    state.data["installed"]["vieille"] = {"version": "1", "imported": True}
+    state.save()
+    import_folder(conn, root / "vieille")
+    keep = packs.Pack(id="sonotheque-fx", name="x", description="", author="", url="", archive="generated",
+                      size_mb=1, source="", source_url="", license="", license_status="")
+    assert packs.retire(conn, [keep], root) == ["vieille"]
+    assert not (root / "vieille").exists()
+    assert conn.execute("SELECT COUNT(*) FROM sounds").fetchone()[0] == 0
+    assert "vieille" not in packs.State(root).data["installed"]
+
+
+def test_kit_sfz_un_son_par_element(tmp_path):
+    kit = tmp_path / "kit"
+    tone(kit / "Samples/kd_vl5_rr1.wav", 55, 0.4)
+    tone(kit / "Samples/sn_center_vl5_rr1.wav", 220, 0.3, noise=0.3)
+    tone(kit / "Samples/sn_release_rr1.wav", 220, 0.2)
+    (kit / "Programs").mkdir()
+    (kit / "Kit.bank.xml").write_text('<AriaBank><Define name="$sample_dir" value="../Samples"/></AriaBank>')
+    (kit / "Programs/01-kit.sfz").write_text(
+        "<control> default_path=$sample_dir/\n"
+        "<region> key=36 sample=kd_vl5_rr1.wav\n"
+        "<region> lokey=38 hikey=40 sample=sn_center_vl5_rr1.wav\n"
+        "<region> key=41 sample=sn_release_rr1.wav\n"
+    )
+    out = select(kit, "kit")
+    names = sorted(p.name for p in out if p.suffix == ".wav")
+    assert names == ["kit Kick.wav", "kit Snare Center.wav"]
+    assert any(p.suffix == ".sfz" for p in out)
+
+
+def test_sfz_variables_collees():
+    from sonotheque.audio.instrument import preprocess_sfz
+
+    text = "#define $ART mcg\n#define $DYN f\nsample=$ART_$DYN_$KEY.flac"
+    assert "sample=mcg_f_$KEY.flac" in preprocess_sfz(text, Path("."))

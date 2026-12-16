@@ -12,7 +12,8 @@ from PySide6.QtCore import QAbstractTableModel, QMimeData, QModelIndex, QRect, Q
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QStyledItemDelegate, QStyleOptionViewItem, QTableView
 
-from sonotheque.ui.theme import ACCENT, GOLD
+from sonotheque.ui import theme
+from sonotheque.ui.theme import GOLD
 
 COL_PLAY, COL_NAME, COL_TYPE, COL_DUR, COL_SCORE, COL_FL, COL_FAV, COL_REMOVE = range(8)
 HEADERS = ["", "Nom", "Type", "Durée", "Pertinence", "Vers FL", "", ""]
@@ -109,13 +110,13 @@ class ResultsModel(QAbstractTableModel):
             if col == COL_FAV:
                 return QColor(GOLD if r.favorite else "#7d878d")
             if col == COL_FL:
-                return QColor(ACCENT)
+                return QColor(theme.ACCENT)
             if col == COL_REMOVE:
-                return QColor(ACCENT if self.removed_view else "#6b747a")
+                return QColor(theme.ACCENT if self.removed_view else "#6b747a")
             if col in (COL_TYPE, COL_DUR):
                 return QColor("#b7c0c5")
             if col == COL_PLAY and r.sound_id == self.playing_id:
-                return QColor(ACCENT)
+                return QColor(theme.ACCENT)
         if role == Qt.ItemDataRole.TextAlignmentRole and col in (COL_PLAY, COL_FL, COL_FAV, COL_REMOVE):
             return Qt.AlignmentFlag.AlignCenter
         if role == Qt.ItemDataRole.UserRole:
@@ -148,7 +149,7 @@ class ScoreDelegate(QStyledItemDelegate):
         rect = option.rect.adjusted(6, 0, -6, 0)
         bar = QRect(rect.x(), rect.center().y() - 2, max(10, rect.width() - 44), 4)
         painter.fillRect(bar, QColor("#1f2529"))
-        painter.fillRect(QRect(bar.x(), bar.y(), int(bar.width() * r.percent / 100), 4), QColor(ACCENT))
+        painter.fillRect(QRect(bar.x(), bar.y(), int(bar.width() * r.percent / 100), 4), QColor(theme.ACCENT))
         painter.setPen(QColor("#b7c0c5"))
         painter.drawText(QRect(bar.right() + 6, rect.y(), 40, rect.height()), Qt.AlignmentFlag.AlignVCenter, f"{r.percent} %")
         painter.restore()

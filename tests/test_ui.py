@@ -327,3 +327,55 @@ def test_bouton_vers_fl_studio(window):
 
     assert fl_target("a.sf2") == "Fruity SoundFont Player" and fl_target("b.sfz") == "DirectWave"
     QGuiApplication.clipboard().clear()  # presse-papiers vidé avant la fermeture de Qt (plateforme de test)
+
+
+def test_parametres_affichage_ecoute_et_sons_stockes(window, monkeypatch, tmp_path):
+    from PySide6.QtCore import QSettings
+
+    from sonotheque.ui import settings as prefs
+    from sonotheque.ui import theme
+    from sonotheque.ui.settings import SettingsDialog
+
+    QSettings().clear()
+    dlg = SettingsDialog(window)
+    # Couleur de l'interface : appliquée tout de suite et mémorisée
+    dlg.color_box.setCurrentIndex(dlg.color_box.findData("#e0605a"))
+    dlg._on_color(dlg.color_box.currentIndex())
+    assert theme.ACCENT == "#e0605a" and prefs.accent() == "#e0605a"
+    assert "#e0605a" in QApplication.instance().styleSheet()
+    dlg.text_box.setCurrentText("Grand")
+    assert "10.5pt" in QApplication.instance().styleSheet()
+    # Taille de la fenêtre
+    dlg.size_box.setCurrentText("Petite (1280 × 800)")
+    assert prefs.window_size() == "Petite (1280 × 800)"
+    assert window.width() <= 1280
+    dlg._reset_display()
+    assert theme.ACCENT == theme.DEFAULT_ACCENT
+    # Écoute sur Do 5 : seulement pour les sons mélodiques
+    ids = {p.name: p.id for p in window.profiles}
+    assert window._is_melodic(ids["Soft Pad"]) and not window._is_melodic(ids["Big Impact"])
+    dlg.c5_check.setChecked(False)
+    assert not window._is_melodic(ids["Soft Pad"])
+    # Sons stockés
+    dlg.tabs.setCurrentIndex(2)
+    assert "3</b> sons" in dlg.storage_info.text()
+    assert window.remove_all_sounds(confirm=False)
+    assert window.profiles == [] and window.model.rows == []
+    dlg.refresh_storage()
+    assert "<b>0</b> sons" in dlg.storage_info.text()
+    QSettings().clear()
+
+
+def test_transposition_sur_do5():
+    import numpy as np
+
+    from sonotheque.audio.pitch import detect_midi
+    from sonotheque.audio.player import transpose_to
+
+    sr = 44100
+    t = np.arange(sr) / sr
+    la3 = (0.5 * np.sin(2 * np.pi * 220 * t))[:, None].astype("float32")  # La 3 = MIDI 57
+    out = transpose_to(la3, sr, 60)
+    assert abs(detect_midi(out, sr) - 60) < 0.3
+    noise = np.random.default_rng(0).normal(0, 0.3, (sr, 1)).astype("float32")
+    assert transpose_to(noise, sr, 60) is noise  # pas de note : joué tel quel

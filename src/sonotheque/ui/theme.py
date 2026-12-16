@@ -1,10 +1,46 @@
-"""Direction artistique « Atelier » (concept C) : sombre, sobre, accent sarcelle."""
+"""Direction artistique « Atelier » (concept C) : sombre, sobre, couleur d'accent au choix."""
 
-ACCENT = "#56b3a6"
+from PySide6.QtGui import QColor
+
+DEFAULT_ACCENT = "#56b3a6"
+ACCENT = DEFAULT_ACCENT  # couleur courante (modifiée par les Paramètres)
 GOLD = "#e8c46e"
+DEFAULT_TEXT_SIZE = 9.5
 
-STYLE = f"""
-* {{ font-family: 'Segoe UI', 'Inter', sans-serif; font-size: 9.5pt; }}
+# Couleurs proposées dans les Paramètres
+ACCENTS = {
+    "Sarcelle (par défaut)": "#56b3a6",
+    "Bleu": "#5b9bd5",
+    "Violet": "#9b7fd4",
+    "Rose": "#d46a9b",
+    "Rouge": "#e0605a",
+    "Orange": "#f28c28",
+    "Or": "#e8c46e",
+    "Vert": "#6bbf59",
+}
+
+
+def _mix(color: str, base: str, amount: float) -> str:
+    """Mélange `amount` de la couleur avec le fond `base`."""
+    a, b = QColor(color), QColor(base)
+    return QColor(
+        round(a.red() * amount + b.red() * (1 - amount)),
+        round(a.green() * amount + b.green() * (1 - amount)),
+        round(a.blue() * amount + b.blue() * (1 - amount)),
+    ).name()
+
+
+def build_style(accent: str = DEFAULT_ACCENT, size: float = DEFAULT_TEXT_SIZE) -> str:
+    ACCENT = accent  # noqa: N806 — même nom que dans la feuille de style
+    hover = QColor(accent).lighter(115).name()
+    ink = _mix(accent, "#000000", 0.18)
+    deep = _mix(accent, "#0f1214", 0.22)
+    mid = _mix(accent, "#0f1214", 0.45)
+    soft = _mix(accent, "#ffffff", 0.35)
+    soft2 = _mix(accent, "#ffffff", 0.15)
+    sel = _mix(accent, "#0f1214", 0.12)
+    return f"""
+* {{ font-family: 'Segoe UI', 'Inter', sans-serif; font-size: {size}pt; }}
 QWidget {{ background: #0f1214; color: #dfe4e6; }}
 QMainWindow::separator {{ background: #252b30; width: 1px; }}
 QFrame#header, QFrame#playerBar {{ background: #161a1d; border: 0; }}
@@ -23,23 +59,25 @@ QComboBox QAbstractItemView {{ background: #161a1d; selection-background-color: 
 QPushButton {{ background: transparent; border: 1px solid #2f373d; border-radius: 5px; padding: 6px 12px; color: #dfe4e6; }}
 QPushButton:hover {{ background: #1b2125; }}
 QPushButton:disabled {{ color: #5d676d; }}
-QPushButton#primary {{ background: {ACCENT}; border: 0; color: #06201c; font-weight: 600; }}
-QPushButton#primary:hover {{ background: #67c2b5; }}
+QPushButton#primary {{ background: {ACCENT}; border: 0; color: {ink}; font-weight: 600; }}
+QPushButton#primary:hover {{ background: {hover}; }}
+QPushButton#danger {{ border-color: #8a3b38; color: #f0a19d; }}
+QPushButton#danger:hover {{ background: #3a1c1b; }}
 QPushButton#flButton {{ background: #f28c28; border: 0; color: #1d1206; font-weight: 700; font-size: 10.5pt; padding: 10px; }}
 QPushButton#flButton:hover {{ background: #ff9d3d; }}
 QPushButton#flButton:disabled {{ background: #2a2622; color: #6b6259; }}
 QPushButton#chip {{ border-radius: 13px; padding: 4px 10px; background: #161a1d; color: #b7c0c5; }}
-QPushButton#chip:checked {{ background: #16302d; border-color: {ACCENT}; color: #dff5f1; }}
-QPushButton#activeChip {{ border-radius: 12px; padding: 3px 9px; background: #16302d; border-color: #2f5a55; color: #bfe8e2; }}
+QPushButton#chip:checked {{ background: {deep}; border-color: {ACCENT}; color: {soft2}; }}
+QPushButton#activeChip {{ border-radius: 12px; padding: 3px 9px; background: {deep}; border-color: {mid}; color: {soft}; }}
 QPushButton#toggle {{ border-radius: 10px; padding: 2px 8px; font-size: 8pt; color: #9ba5ab; }}
-QPushButton#toggle:checked {{ background: #16302d; color: #bfe8e2; border-color: {ACCENT}; }}
+QPushButton#toggle:checked {{ background: {deep}; color: {soft}; border-color: {ACCENT}; }}
 QTabWidget::pane {{ border: 0; border-top: 1px solid #252b30; }}
 QTabBar::tab {{ background: #13171a; color: #9ba5ab; padding: 8px 16px; border: 0; }}
 QTabBar::tab:selected {{ color: #dfe4e6; border-bottom: 2px solid {ACCENT}; }}
 QTreeWidget, QTableView {{ background: #13171a; border: 0; outline: 0; }}
-QTableView {{ background: #0f1214; gridline-color: #1b2024; selection-background-color: #1a2526; selection-color: #dfe4e6; }}
+QTableView {{ background: #0f1214; gridline-color: #1b2024; selection-background-color: {sel}; selection-color: #dfe4e6; }}
 QTreeWidget::item {{ padding: 4px 2px; }}
-QTreeWidget::item:selected {{ background: #1e2a2a; color: #dfe4e6; }}
+QTreeWidget::item:selected {{ background: {sel}; color: #dfe4e6; }}
 QHeaderView::section {{ background: #0f1214; color: #9ba5ab; border: 0; border-bottom: 1px solid #252b30; padding: 5px; font-size: 8pt; }}
 QSlider::groove:horizontal {{ height: 6px; background: #1f2529; border-radius: 3px; }}
 QSlider::sub-page:horizontal {{ background: {ACCENT}; border-radius: 3px; }}
@@ -58,3 +96,13 @@ QProgressBar {{ background: #1f2529; border: 0; border-radius: 3px; height: 6px;
 QProgressBar::chunk {{ background: {ACCENT}; border-radius: 3px; }}
 QToolTip {{ background: #161a1d; color: #dfe4e6; border: 1px solid #2f373d; }}
 """
+
+
+STYLE = build_style()
+
+
+def apply(app, accent: str | None = None, size: float | None = None) -> None:
+    """Applique la couleur et la taille du texte à toute l'application."""
+    global ACCENT
+    ACCENT = accent or DEFAULT_ACCENT
+    app.setStyleSheet(build_style(ACCENT, size or DEFAULT_TEXT_SIZE))

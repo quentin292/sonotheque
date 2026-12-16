@@ -96,7 +96,8 @@ class AnalysisController(QObject):
         self._thread.start(QThread.Priority.LowPriority)
 
     def _on_finished(self, result) -> None:
-        assert self._thread is not None
+        if self._thread is None:  # déjà arrêtée (shutdown)
+            return
         self._thread.quit()
         self._thread.wait()
         self._thread = self._worker = None
@@ -111,3 +112,5 @@ class AnalysisController(QObject):
         if self._thread is not None:
             self._thread.quit()
             self._thread.wait(15_000)
+        self._thread = self._worker = None
+        self._again = False

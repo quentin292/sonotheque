@@ -19,7 +19,7 @@ from sonotheque.audio import instrument as ins
 from sonotheque.audio.engine import SamplerEngine
 from sonotheque.audio.midi import MidiInput
 from sonotheque.audio.notes import KEY_LABELS, KEYMAP, NOTE_NAMES, note_name
-from sonotheque.ui.theme import ACCENT
+from sonotheque.ui import theme
 
 log = logging.getLogger(__name__)
 WHITE = (0, 2, 4, 5, 7, 9, 11)
@@ -81,7 +81,7 @@ class PianoWidget(QWidget):
         for n, r, _ in keys:
             on = n in self.active
             p.setPen(QPen(QColor("#0f1214"), 1))
-            p.setBrush(QColor(ACCENT if on else "#d9dee1"))
+            p.setBrush(QColor(theme.ACCENT if on else "#d9dee1"))
             p.drawRoundedRect(r.adjusted(0.5, 0, -0.5, 0), 2, 2)
             p.setPen(QColor("#20262a"))
             label = NOTE_NAMES[n % 12] + (str(n // 12) if n % 12 == 0 else "")
@@ -93,7 +93,7 @@ class PianoWidget(QWidget):
         for n, r, _ in blacks:
             on = n in self.active
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(ACCENT if on else "#1b2024"))
+            p.setBrush(QColor(theme.ACCENT if on else "#1b2024"))
             p.drawRoundedRect(r, 2, 2)
             key = KEY_LABELS.get(n - self.home)
             if key:

@@ -30,12 +30,18 @@ class Player:
             self._sd = sd
         return self._sd
 
-    def play(self, path: str) -> float:
-        """Joue le fichier depuis le début. Renvoie sa durée en secondes."""
-        from sonotheque.audio.instrument import read_audio
+    def play(self, path: str, tune_to: int | None = None) -> float:
+        """Joue le fichier depuis le début. Renvoie sa durée en secondes.
+
+        `tune_to` (note MIDI, 60 = Do 5) : un son mélodique est transposé sur cette note,
+        comme le fait le Sampler de FL Studio. Sans hauteur détectable, il est joué tel quel.
+        """
+        from sonotheque.audio.instrument import is_instrument, read_audio
 
         sd = self._backend()
-        data, sr, _ = read_audio(path)  # instrument SF2/SFZ : on écoute une note de l'instrument
+        data, sr, _ = read_audio(path)  # instrument SF2/SFZ : on écoute une note de l'instrument (Do 5)
+        if tune_to is not None and not is_instrument(path):
+            data = transpose_to(data, sr, tune_to)
         sd.stop()
         sd.play(data, sr)
         self.current = path
@@ -46,3 +52,27 @@ class Player:
         if self._sd is not None:
             self._sd.stop()
         self.current = None
+
+
+MAX_SHIFT = 36  # demi-tons
+
+
+def transpose_to(data, sr: int, note: int):
+    """Transpose (en changeant la vitesse, comme un sampler) pour que le son joue `note`."""
+    import numpy as np
+
+    from sonotheque.audio.pitch import detect_midi
+
+    midi = detect_midi(data[: int(sr * 3)], sr)
+    if midi is None:
+        return data
+    shift = note - midi
+    if abs(shift) < 0.05 or abs(shift) > MAX_SHIFT:
+        return data
+    step = 2 ** (shift / 12)
+    n = int(len(data) / step)
+    if n < 2:
+        return data
+    pos = np.arange(n) * step
+    src = np.arange(len(data))
+    return np.stack([np.interp(pos, src, data[:, c]) for c in range(data.shape[1])], axis=1).astype("float32")

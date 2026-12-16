@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 from sonotheque import APP_NAME
 from sonotheque.paths import logs_dir
 from sonotheque.ui.main_window import MainWindow
-from sonotheque.ui.theme import STYLE
+from sonotheque.ui.settings import apply_appearance
 
 __all__ = ["MainWindow", "run"]
 
@@ -23,7 +23,8 @@ def run(argv: list[str]) -> int:
     )
     app = QApplication(argv)
     app.setApplicationName(APP_NAME)
-    app.setStyleSheet(STYLE)
+    app.setOrganizationName(APP_NAME)
+    apply_appearance(app)
     window = MainWindow()
     window.show()
     return app.exec()

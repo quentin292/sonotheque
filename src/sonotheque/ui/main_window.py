@@ -53,6 +53,8 @@ from sonotheque.ui.fl import FlDragButton, copy_files, fl_target
 from sonotheque.ui.flow import FlowLayout
 from sonotheque.ui.keyboard import KeyboardPanel, KeyFilter
 from sonotheque.ui.results import ResultRow, ResultsModel, ResultsView
+from sonotheque.ui import settings as prefs
+from sonotheque.ui import theme
 from sonotheque.ui.theme import GOLD
 
 # Éléments de la colonne de gauche : (genre, valeur)
@@ -100,6 +102,7 @@ class MainWindow(QMainWindow):
         self.version = updater.current_version()
         self.setWindowTitle(f"{APP_NAME} {self.version}")
         self.resize(1440, 900)
+        self._restore_window_size()
 
         root = QWidget()
         v = QVBoxLayout(root)
@@ -208,7 +211,11 @@ class MainWindow(QMainWindow):
         self.saved_btn.setMenu(self.saved_menu)
         self.import_btn = QPushButton("Ajouter un dossier…")
         self.import_btn.clicked.connect(self.choose_import_folder)
-        for b in (self.search_btn, self.reset_btn, self.save_btn, self.saved_btn, self.import_btn):
+        self.settings_btn = QPushButton("⚙  Paramètres")
+        self.settings_btn.setToolTip("Paramètres : taille de la fenêtre, couleur, écoute, sons stockés")
+        self.settings_btn.setAccessibleName("Paramètres")
+        self.settings_btn.clicked.connect(self.show_settings)
+        for b in (self.search_btn, self.reset_btn, self.save_btn, self.saved_btn, self.import_btn, self.settings_btn):
             h.addWidget(b)
         return bar
 
@@ -369,6 +376,9 @@ class MainWindow(QMainWindow):
         tools.addAction("Relancer l'analyse IA maintenant", self._run_ai_now)
         tools.addSeparator()
         tools.addAction("Voir les sons retirés", lambda: self._go((NAV_REMOVED, None)))
+        tools.addSeparator()
+        settings_action = tools.addAction("Paramètres…", self.show_settings)
+        settings_action.setShortcut(QKeySequence("Ctrl+,"))
         help_menu = self.menuBar().addMenu("&Aide")
         self.check_action = help_menu.addAction("Rechercher des mises à jour", self._manual_check)
         help_menu.addAction(f"À propos de {APP_NAME}", self._about)
@@ -432,7 +442,7 @@ class MainWindow(QMainWindow):
         item(lib, "Tous les sons", len(self.profiles), NAV_ALL)
         if self.nav[0] == NAV_SIMILAR and self.nav[1] in self.by_id:
             sim = item(lib, f"≈ Semblables à « {self.by_id[self.nav[1]].name} »", None, NAV_SIMILAR, self.nav[1])
-            sim.setForeground(0, QColor("#56b3a6"))
+            sim.setForeground(0, QColor(theme.ACCENT))
             sim.setToolTip(0, sim.text(0))
         counts: dict[str | None, int] = {}
         for p in self.profiles:
@@ -867,7 +877,7 @@ class MainWindow(QMainWindow):
             self.stop()
             return
         try:
-            duration = self.player.play(row.path)
+            duration = self.player.play(row.path, tune_to=60 if self._is_melodic(row.sound_id) else None)
         except PlayerUnavailable as exc:
             QMessageBox.warning(self, "Lecture", str(exc))
             return
@@ -953,6 +963,128 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             "Catégories enregistrées." if chosen else "Retour au classement automatique.", 6000
         )
+
+    # ------------------------------------------------------------------ paramètres
+    def show_settings(self) -> None:
+        dlg = prefs.SettingsDialog(self)
+        self._settings_dialog = dlg
+        dlg.exec()
+        self._settings_dialog = None
+
+    def _restore_window_size(self) -> None:
+        name = prefs.window_size()
+        if prefs.WINDOW_SIZES[name] is None:
+            geo = QSettings().value("fenetre/geometrie")
+            if geo is not None:
+                self.restoreGeometry(geo)
+        else:
+            QTimer.singleShot(0, lambda: self.apply_window_size(name))
+
+    def apply_window_size(self, name: str) -> None:
+        size = prefs.WINDOW_SIZES.get(name)
+        if size == "max":
+            self.showMaximized()
+            return
+        if self.isMaximized() or self.isFullScreen():
+            self.showNormal()
+        if size is None:
+            return
+        screen = (self.screen() or QApplication.primaryScreen()).availableGeometry()
+        w, h = min(size[0], screen.width()), min(size[1], screen.height())
+        self.resize(w, h)
+        self.move(screen.x() + (screen.width() - w) // 2, screen.y() + (screen.height() - h) // 2)
+
+    def apply_appearance(self) -> None:
+        prefs.apply_appearance(QApplication.instance())
+        self.refresh_sidebar()
+        self.table.viewport().update()
+        self.keys.piano.update()
+        self.waveform.update()
+
+    MELODIC = frozenset(
+        {"Basses", "Leads", "Pads", "Plucks", "Keys", "Arpeggios", "Synthés", "Voix", "Guitares", "Instruments orchestraux"}
+    )
+
+    def _is_melodic(self, sound_id: int) -> bool:
+        """Son à jouer sur Do 5 : mélodique, ni percussion, ni FX, ni boucle."""
+        p = self.by_id.get(sound_id)
+        if p is None or not prefs.preview_on_c5():
+            return False
+        cats = with_parents(sound_categories(p))
+        return bool(cats & self.MELODIC) and not cats & {"Percussions", "FX", "Boucles", "Textures", "Ambiances"}
+
+    def storage_summary(self) -> dict:
+        from sonotheque.analysis import clap
+        from sonotheque.paths import data_dir
+
+        root = packs.banks_dir()
+        model = clap.model_path()
+        return {
+            "sounds": len(self.profiles),
+            "removed": len(self.removed_profiles),
+            "banks": len(packs.installed_packs(root)),
+            "banks_bytes": prefs.folder_size(root),
+            "model_bytes": model.stat().st_size if model.is_file() else 0,
+            "folder": str(data_dir()),
+        }
+
+    def verify_banks(self) -> None:
+        """Vérifie les banques de base, marque à réinstaller ce qui manque, puis installe."""
+        if self.banks.busy:
+            return
+        verify = getattr(packs, "verify", None)
+        broken = verify() if verify else []
+        missing = self._forget_missing_files()
+        self.banks.start()
+        text = "Vérification lancée : les banques manquantes ou incomplètes se réinstallent en arrière-plan."
+        if broken:
+            text = f"{len(broken)} banque(s) incomplète(s) : réinstallation en arrière-plan."
+        if missing:
+            text += f" {missing} son(s) introuvable(s) retiré(s) de la bibliothèque."
+        self.statusBar().showMessage(text, 15000)
+
+    def _forget_missing_files(self) -> int:
+        """Retire de la bibliothèque les sons importés dont le fichier a disparu (hors banques, réinstallées)."""
+        root = str(packs.banks_dir().resolve())
+        gone = [sid for sid, (path, *_rest) in self.paths.items() if not path.startswith(root) and not Path(path).exists()]
+        if gone:
+            curation.forget_sounds(self.conn, gone)
+            self.reload_library()
+        return len(gone)
+
+    def remove_all_sounds(self, confirm: bool = True) -> bool:
+        """Supprime toutes les banques installées et vide la bibliothèque (après confirmation)."""
+        summary = self.storage_summary()
+        msg = (
+            f"Supprimer les {summary['banks']} banques installées ({prefs.human_size(summary['banks_bytes'])}) "
+            f"et retirer les {summary['sounds'] + summary['removed']} sons de la bibliothèque ?\n\n"
+            "Les favoris et collections seront vidés. Les dossiers que tu as importés toi-même restent sur ton disque.\n"
+            "Cette suppression est définitive (les banques peuvent être retéléchargées avec « Vérifier et mettre à jour »)."
+        )
+        box = QMessageBox(QMessageBox.Icon.Warning, "Tout supprimer", msg, parent=self)
+        yes = box.addButton("Tout supprimer", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton("Annuler", QMessageBox.ButtonRole.RejectRole)
+        if confirm:
+            box.exec()
+            if box.clickedButton() is not yes:
+                return False
+        self.stop()
+        self.keys.all_off()
+        self.banks.shutdown()
+        self.ai.shutdown()
+        remove_all = getattr(packs, "remove_all", None)
+        if remove_all:
+            remove_all(self.conn)
+        else:  # repli : banque par banque
+            for info in packs.installed_packs():
+                packs.remove(info.get("id") or Path(info["path"]).name, self.conn)
+        with self.conn:
+            self.conn.execute("DELETE FROM sounds")
+            self.conn.execute("DELETE FROM collection_items")
+        self.nav = (NAV_ALL, None)
+        self.reload_library()
+        self.statusBar().showMessage("Toutes les banques et tous les sons ont été supprimés.", 15000)
+        return True
 
     # ------------------------------------------------------------------ FL Studio
     def _fl_clicked(self, row: ResultRow) -> None:
@@ -1181,6 +1313,7 @@ class MainWindow(QMainWindow):
         )
 
     def closeEvent(self, event) -> None:  # noqa: N802
+        QSettings().setValue("fenetre/geometrie", self.saveGeometry())
         if self._import_thread is not None:
             self._import_worker.stop()
             self._import_thread.quit()

@@ -13,7 +13,7 @@ from PySide6.QtCore import QElapsedTimer, QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
-from sonotheque.ui.theme import ACCENT
+from sonotheque.ui import theme
 
 log = logging.getLogger(__name__)
 COLUMNS = 400
@@ -124,7 +124,7 @@ class WaveformWidget(QWidget):
             path.lineTo(i * w / (n - 1), mid - self.data[i, 0] * scale)
         path.closeSubpath()
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(ACCENT).darker(140))
+        p.setBrush(QColor(theme.ACCENT).darker(140))
         p.drawPath(path)
         if self._timer.isActive() and self.shown_seconds > 0:
             x = min(1.0, self._clock.elapsed() / 1000 / self.shown_seconds) * w

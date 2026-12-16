@@ -1,0 +1,66 @@
+"""Exécute une recherche sur la base : charge les profils et les classe."""
+
+from __future__ import annotations
+
+import sqlite3
+from collections import defaultdict
+from collections.abc import Iterable
+
+from sonotheque.search.criteria import SearchCriteria
+from sonotheque.search.scoring import ScoreResult, SoundProfile, rank
+
+
+def load_profiles(conn: sqlite3.Connection, only_ids: Iterable[int] | None = None) -> list[SoundProfile]:
+    """Charge les profils (éventuellement limités à une liste : favoris, collection)."""
+    where, params = "", []
+    if only_ids is not None:
+        ids = list(only_ids)
+        if not ids:
+            return []
+        where = f"WHERE id IN ({','.join('?' * len(ids))})"
+        params = ids
+
+    traits: dict[int, dict[str, tuple[float, float]]] = defaultdict(dict)
+    for r in conn.execute("SELECT sound_id, trait, value, confidence FROM sound_traits"):
+        traits[r[0]][r[1]] = (r[2], r[3])
+    tags: dict[tuple[int, str], dict[str, float]] = defaultdict(dict)
+    for r in conn.execute("SELECT sound_id, kind, tag, weight FROM sound_tags"):
+        tags[(r[0], r[1])][r[2]] = r[3]
+
+    profiles = []
+    for r in conn.execute(f"SELECT * FROM sounds {where}", params):
+        sid = r["id"]
+        moods, genres = tags.get((sid, "mood"), {}), tags.get((sid, "genre"), {})
+        profiles.append(
+            SoundProfile(
+                id=sid,
+                name=r["name"],
+                sound_type=r["sound_type"],
+                traits=traits.get(sid, {}),
+                moods=moods,
+                genres=genres,
+                duration_s=r["duration_s"],
+                bpm=r["bpm"],
+                musical_key=r["musical_key"],
+                freq_band=r["freq_band"],
+                synthesis=r["synthesis"],
+                polyphony=r["polyphony"],
+                audio_format=r["audio_format"],
+                has_effects=None if r["has_effects"] is None else bool(r["has_effects"]),
+                articulation=r["articulation"],
+                evolution=r["evolution"],
+                usage=frozenset(u.strip() for u in (r["usage"] or "").split(",") if u.strip()),
+                keywords=" ".join([r["source"] or "", *moods, *genres, r["sound_type"] or ""]),
+            )
+        )
+    return profiles
+
+
+def search(
+    conn: sqlite3.Connection,
+    criteria: SearchCriteria,
+    within: Iterable[int] | None = None,
+    limit: int | None = 500,
+) -> list[ScoreResult]:
+    """Recherche dans toute la bibliothèque, ou seulement dans `within` (favoris, collection)."""
+    return rank(load_profiles(conn, within), criteria, limit)

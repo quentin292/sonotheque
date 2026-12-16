@@ -1,0 +1,103 @@
+"""Base de données SQLite locale.
+
+Un seul fichier (`library.db`) contient l'index des sons, leurs profils,
+les favoris, les collections et les recherches enregistrées. Il se
+sauvegarde par simple copie. Le schéma évolue par migrations numérotées :
+une mise à jour de l'application ne perd jamais les données.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+MIGRATIONS: list[str] = [
+    # 1 — sons, profils, favoris, collections, recherches enregistrées
+    """
+    CREATE TABLE sounds (
+        id              INTEGER PRIMARY KEY,
+        path            TEXT NOT NULL UNIQUE,
+        name            TEXT NOT NULL,
+        sound_type      TEXT,            -- Basses, Leads, Risers, Impacts… (voir search.criteria.SOUND_TYPES)
+        family          TEXT,            -- instrument | sample | fx
+        duration_s      REAL,
+        bpm             REAL,
+        musical_key     TEXT,            -- ex. « Fa mineur »
+        freq_band       TEXT,            -- sub | grave | médium | aigu | large
+        synthesis       TEXT,            -- analogique, FM, wavetable, échantillonné…
+        polyphony       TEXT,            -- mono | poly
+        audio_format    TEXT,            -- wav, flac, mp3, sf2, sfz…
+        has_effects     INTEGER,         -- 1 / 0 / NULL si inconnu
+        articulation    TEXT,            -- percussif | mélodique | mixte
+        evolution       TEXT,            -- montée | descente | impact | texture | stable
+        usage           TEXT,            -- usages séparés par des virgules : intro,build-up,break,drop,transition,outro
+        source          TEXT,
+        license         TEXT,
+        added_at        TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    -- Caractéristiques subjectives estimées (1 à 10) avec leur confiance (0 à 1).
+    CREATE TABLE sound_traits (
+        sound_id    INTEGER NOT NULL REFERENCES sounds(id) ON DELETE CASCADE,
+        trait       TEXT NOT NULL,
+        value       REAL NOT NULL CHECK (value BETWEEN 1 AND 10),
+        confidence  REAL NOT NULL DEFAULT 0.5 CHECK (confidence BETWEEN 0 AND 1),
+        PRIMARY KEY (sound_id, trait)
+    );
+    -- Ambiances (mood) et genres (genre) associés à un son, avec un poids de 0 à 1.
+    CREATE TABLE sound_tags (
+        sound_id    INTEGER NOT NULL REFERENCES sounds(id) ON DELETE CASCADE,
+        kind        TEXT NOT NULL CHECK (kind IN ('mood', 'genre')),
+        tag         TEXT NOT NULL,
+        weight      REAL NOT NULL DEFAULT 1.0,
+        PRIMARY KEY (sound_id, kind, tag)
+    );
+    CREATE TABLE favorites (
+        sound_id    INTEGER PRIMARY KEY REFERENCES sounds(id) ON DELETE CASCADE,
+        added_at    TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE collections (
+        id          INTEGER PRIMARY KEY,
+        name        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE collection_items (
+        collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+        sound_id      INTEGER NOT NULL REFERENCES sounds(id) ON DELETE CASCADE,
+        added_at      TEXT NOT NULL DEFAULT (datetime('now')),
+        PRIMARY KEY (collection_id, sound_id)
+    );
+    CREATE TABLE saved_searches (
+        id          INTEGER PRIMARY KEY,
+        name        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        criteria    TEXT NOT NULL,       -- JSON (search.criteria.SearchCriteria)
+        created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX idx_sounds_type ON sounds(sound_type);
+    CREATE INDEX idx_tags_tag ON sound_tags(kind, tag);
+    """,
+]
+
+
+def connect(path: Path | str) -> sqlite3.Connection:
+    """Ouvre (et crée ou met à niveau si besoin) la base."""
+    conn = sqlite3.connect(str(path))
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode = WAL")
+    migrate(conn)
+    return conn
+
+
+def migrate(conn: sqlite3.Connection) -> None:
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    for number, script in enumerate(MIGRATIONS[version:], start=version + 1):
+        with conn:
+            conn.executescript(script)
+            conn.execute(f"PRAGMA user_version = {number}")
+
+
+def default_path() -> Path:
+    from sonotheque.paths import data_dir
+
+    return data_dir() / "library.db"

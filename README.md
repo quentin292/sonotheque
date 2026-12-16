@@ -19,9 +19,9 @@ Tes données (bibliothèque, favoris, réglages) sont stockées dans `%LOCALAPPD
 | 1. Recherche et faisabilité | Terminée : [docs/01-recherche-faisabilite.md](docs/01-recherche-faisabilite.md) |
 | 2. Trois concepts d'interface | Concept C « Atelier » choisi, constructeur de recherche à droite |
 | 3. Architecture | [docs/03-architecture.md](docs/03-architecture.md) |
-| 4. Développement par modules | Version 0.2 : import de dossiers, première analyse audio, recherche par critères, favoris, collections, recherches enregistrées, pré-écoute. Version 0.3 : banques de sons intégrées. Version 0.4 : reconnaissance automatique des sons (IA), 15 familles et 50 sous-catégories, clavier PC, retrait des sons |
+| 4. Développement par modules | Version 0.2 : import de dossiers, première analyse audio, recherche par critères, favoris, collections, recherches enregistrées, pré-écoute. Version 0.3 : banques de sons intégrées. Version 0.4 : reconnaissance automatique des sons (IA), 15 familles et 50 sous-catégories, clavier PC, retrait des sons. Version 0.5 : instruments SF2/SFZ, export, sons similaires, catégories modifiables, clavier MIDI, forme d'onde |
 
-## Utilisation (version 0.4)
+## Utilisation (version 0.5)
 
 1. **Ajouter un dossier…** : importe tes sons (WAV, AIFF, FLAC, OGG, MP3). Le type (riser, basse, impact…), le genre et le tempo sont déduits du nom et des dossiers ; une première analyse audio estime la brillance, l'énergie, la puissance, l'agressivité et l'évolution (montée, descente, impact).
 2. **Construire ma recherche** (à droite) : types de son, ambiances, curseurs de 1 à 10 (chacun « Neutre » tant que tu ne l'actives pas), genres, filtres techniques. Choisir un type FX fait apparaître les critères propres aux FX. Les résultats se mettent à jour à chaque clic.
@@ -32,6 +32,12 @@ Tes données (bibliothèque, favoris, réglages) sont stockées dans `%LOCALAPPD
 7. **Catégories** : 15 familles (Basses, Percussions, FX…) et 50 sous-catégories (808, Sub-basses, Kicks, Hi-hats, Risers…). Un son peut appartenir à plusieurs catégories. Elles viennent d'abord du nom du fichier et du dossier, puis de la **reconnaissance automatique** (modèle d'IA CLAP de LAION, licence BSD, environ 110 Mo téléchargés une seule fois, analyse en arrière-plan). L'inspecteur indique l'origine de chaque catégorie et le taux de confiance de l'IA. Désactivable dans Outils.
 8. **Clavier PC** (en bas) : active « ⌨ Clavier PC » et le son sélectionné devient un instrument. Comme dans FL Studio : A Z E R T Y U = Do Ré Mi Fa Sol La Si, É " ( - È = dièses, W X C V B N = octave du dessous, Page précédente / suivante = changer d'octave. La note d'origine du son est détectée pour qu'il joue juste.
 9. **Retirer un son** : la croix ✕ au bout de chaque ligne (ou clic droit) le retire de la bibliothèque. Il reste dans « Sons retirés » d'où ↺ le restaure, et il n'est pas réimporté. « Supprimer le fichier » l'envoie à la Corbeille de Windows.
+10. **Instruments SF2 et SFZ** : importés comme les sons (un SFZ apparaît une seule fois, pas ses centaines d'échantillons). Au clavier PC ou MIDI, chaque note joue le bon échantillon. Pour une SoundFont qui contient plusieurs sons, une liste permet de choisir. L'écoute ▶ joue une note de l'instrument.
+11. **Exporter l'instrument…** (inspecteur ou clic droit) : copie le son, la SoundFont, ou le SFZ avec tous ses échantillons dans le dossier de ton choix, prêt pour FL Studio (Sampler, Fruity SoundFont Player, DirectWave). Aucun fichier existant n'est remplacé.
+12. **≈ Sons similaires** : affiche les sons qui ressemblent à celui sélectionné, du plus proche au moins proche (d'après l'écoute de l'IA, ou les caractéristiques si l'analyse n'est pas finie). Les critères actifs filtrent aussi cette liste.
+13. **Modifier les catégories…** : coche les bonnes catégories ; ton choix l'emporte sur le nom du fichier et sur l'IA. « Classement automatique » annule ton choix.
+14. **Clavier MIDI USB** : choisis-le dans la liste « MIDI » en bas. Il est libéré dès que tu passes sur FL Studio et repris quand tu reviens.
+15. **Forme d'onde** dans l'inspecteur, avec la tête de lecture ; un clic dessus lance l'écoute.
 
 ## Banques de sons intégrées
 

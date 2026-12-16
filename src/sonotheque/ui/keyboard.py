@@ -12,9 +12,12 @@ import logging
 import numpy as np
 from PySide6.QtCore import QEvent, QObject, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QKeyEvent, QPainter, QPen
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QSlider, QWidget
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSlider, QWidget
 
+from sonotheque.audio import instrument as ins
 from sonotheque.audio.engine import SamplerEngine
+from sonotheque.audio.midi import MidiInput
 from sonotheque.audio.notes import KEY_LABELS, KEYMAP, NOTE_NAMES, note_name
 from sonotheque.ui.theme import ACCENT
 
@@ -159,12 +162,37 @@ class KeyboardPanel(QWidget):
         self.info = QLabel("Sélectionne un son pour le jouer")
         self.info.setObjectName("muted")
         self.info.setMinimumWidth(170)
+        self.info.setMaximumWidth(240)
         self.info.setWordWrap(True)
-        for w in (self.toggle, self.down, self.octave_label, self.up, QLabel("Vél."), self.vel, self.sustain):
+        # SoundFont : choix du son (préréglage) parmi ceux du fichier
+        self.preset = QComboBox()
+        self.preset.setToolTip("Sons contenus dans cette SoundFont")
+        self.preset.setMaximumWidth(220)
+        self.preset.hide()
+        self.preset.activated.connect(self._on_preset)
+        # Clavier MIDI USB
+        self.midi = MidiInput(self)
+        self.midi_box = _MidiCombo(self)
+        self.midi_box.setToolTip(
+            "Clavier MIDI USB. Il est libéré dès que tu passes sur FL Studio, pour qu'il puisse l'utiliser."
+        )
+        self.midi_box.setMaximumWidth(200)
+        self.midi_box.activated.connect(self._on_midi_choice)
+        self.midi.note_on.connect(self.note_on)
+        self.midi.note_off.connect(self.note_off)
+        self.midi.sustain.connect(self.sustain.setChecked)
+        self.midi.connected.connect(self._on_midi_connected)
+        self.midi_box.refresh()
+        if not self.midi.available:
+            self.midi_box.setEnabled(False)
+            self.midi_box.setToolTip("MIDI indisponible sur cet ordinateur.")
+        for w in (self.toggle, self.midi_box, self.down, self.octave_label, self.up, QLabel("Vél."), self.vel, self.sustain):
             lay.addWidget(w)
         lay.addWidget(self.piano, 1)
+        lay.addWidget(self.preset)
         lay.addWidget(self.info)
         self.set_octave(self.octave)
+        self.path: str | None = None
 
     # --- Réglages ----------------------------------------------------------
     def set_octave(self, octave: int) -> None:
@@ -190,12 +218,76 @@ class KeyboardPanel(QWidget):
         else:
             self.all_off()
 
+    @property
+    def active(self) -> bool:
+        """Le son sélectionné doit-il être chargé comme instrument (clavier PC ou MIDI en service) ?"""
+        return self.toggle.isChecked() or self.midi.is_open
+
+    # --- MIDI ----------------------------------------------------------------
+    def _on_midi_choice(self, index: int) -> None:
+        name = self.midi_box.itemData(index) or ""
+        QSettings().setValue("midi/port", name)
+        if not name:
+            self.midi.close()
+            return
+        if self.midi.open(name):
+            self._ensure_audio()
+            self.message.emit(f"Clavier MIDI connecté : {name}.")
+        else:
+            self.message.emit(f"Impossible d'ouvrir « {name} » : il est peut-être utilisé par un autre logiciel.")
+            self.midi_box.refresh()
+
+    def _on_midi_connected(self, name: str) -> None:
+        self.midi_box.refresh()
+        if name:
+            self.midi_opened.emit()
+
+    midi_opened = Signal()
+
+    def resume_midi(self) -> None:
+        """Rouvre le clavier MIDI choisi (quand la fenêtre redevient active)."""
+        name = QSettings().value("midi/port", "", type=str)
+        if name and not self.midi.is_open and name in self.midi.ports():
+            self.midi.open(name)
+
+    def release_midi(self) -> None:
+        """Libère le clavier MIDI (quand on passe sur FL Studio) sans oublier le choix."""
+        if self.midi.is_open:
+            self.all_off()
+            self.midi.close()
+
     # --- Instrument --------------------------------------------------------
-    def load_sound(self, path: str, name: str) -> None:
-        """Charge le son comme instrument et détecte sa note d'origine."""
+    def _on_preset(self, index: int) -> None:
+        if self.path:
+            self.load_sound(self.path, self.instrument_name or "", preset=index)
+
+    def load_sound(self, path: str, name: str, preset: int = 0) -> None:
+        """Charge le son comme instrument (SF2/SFZ : multi-échantillons ; sinon détecte la note d'origine)."""
         import soundfile as sf
 
         from sonotheque.audio.pitch import detect_midi
+
+        self.path = path
+        if ins.is_instrument(path):
+            try:
+                inst = ins.load(path, preset)
+            except Exception as exc:  # noqa: BLE001
+                self.preset.hide()
+                self.info.setText(f"Impossible de charger : {exc}")
+                return
+            self.engine.set_instrument(inst)
+            self.instrument_name = name
+            self.preset.blockSignals(True)
+            self.preset.clear()
+            self.preset.addItems(inst.presets)
+            self.preset.setCurrentIndex(inst.preset_index)
+            self.preset.blockSignals(False)
+            self.preset.setVisible(len(inst.presets) > 1)
+            lo, hi = inst.key_range
+            kind = "SoundFont" if inst.kind == "sf2" else "SFZ"
+            self.info.setText(f"{name}\n{kind} · {len(inst.zones)} échantillons · {note_name(lo)} à {note_name(hi)}")
+            return
+        self.preset.hide()
 
         try:
             info = sf.info(path)
@@ -211,12 +303,12 @@ class KeyboardPanel(QWidget):
         self.info.setText(f"{name}\n{origin}")
 
     # --- Notes -------------------------------------------------------------
-    def note_on(self, note: int) -> None:
-        if self.engine.sample is None:
+    def note_on(self, note: int, velocity: int | None = None) -> None:
+        if self.engine.instrument is None:
             self.message.emit("Sélectionne d'abord un son dans la liste.")
             return
         if self._ensure_audio():
-            self.engine.note_on(note, self.velocity)
+            self.engine.note_on(note, self.velocity if velocity is None else velocity)
         self.piano.set_active(self.piano.active | {note})
 
     def note_off(self, note: int) -> None:
@@ -254,7 +346,30 @@ class KeyboardPanel(QWidget):
 
     def shutdown(self) -> None:
         self.all_off()
+        self.midi.close()
         self.engine.stop()
+
+
+class _MidiCombo(QComboBox):
+    """Liste des claviers MIDI, mise à jour à chaque ouverture (clavier branché en cours de route)."""
+
+    def __init__(self, panel: KeyboardPanel) -> None:
+        super().__init__()
+        self.panel = panel
+
+    def refresh(self) -> None:
+        self.blockSignals(True)
+        self.clear()
+        self.addItem("MIDI : aucun", "")
+        for name in self.panel.midi.ports():
+            self.addItem(f"MIDI : {name}", name)
+        current = self.panel.midi.port_name
+        self.setCurrentIndex(max(0, self.findData(current)) if current else 0)
+        self.blockSignals(False)
+
+    def showPopup(self) -> None:  # noqa: N802
+        self.refresh()
+        super().showPopup()
 
 
 class KeyFilter(QObject):

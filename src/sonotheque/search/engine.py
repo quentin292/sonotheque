@@ -33,8 +33,10 @@ def load_profiles(
         tags[(r[0], r[1])][r[2]] = r[3]
 
     cats: dict[int, dict[str, float]] = defaultdict(dict)
-    for sid, cat, conf in conn.execute("SELECT sound_id, category, confidence FROM sound_categories"):
-        cats[sid][cat] = conf
+    user: dict[int, dict[str, float]] = defaultdict(dict)
+    for sid, cat, conf, origin in conn.execute("SELECT sound_id, category, confidence, origin FROM sound_categories"):
+        (user if origin == "utilisateur" else cats)[sid][cat] = conf
+    cats.update(user)  # ton choix l'emporte sur le nom du fichier et sur l'IA
 
     profiles = []
     for r in conn.execute(f"SELECT * FROM sounds {where}", params):

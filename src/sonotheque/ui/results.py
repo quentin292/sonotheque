@@ -38,6 +38,7 @@ class ResultsModel(QAbstractTableModel):
         self.show_score = True
         self.playing_id: int | None = None
         self.removed_view = False  # liste « Sons retirés » : la croix devient « Restaurer »
+        self.score_header = "Pertinence"
 
     def set_rows(self, rows: list[ResultRow], show_score: bool = True, removed_view: bool = False) -> None:
         self.beginResetModel()
@@ -66,7 +67,7 @@ class ResultsModel(QAbstractTableModel):
 
     def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole):  # noqa: N802
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
-            return HEADERS[section]
+            return self.score_header if section == COL_SCORE else HEADERS[section]
         return None
 
     def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole):

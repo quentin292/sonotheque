@@ -13,18 +13,21 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from sonotheque.audio.instrument import Instrument, Zone, from_sample
+
 SR = 44100
 BLOCK = 256
-RELEASE_S = 0.12
 MAX_VOICES = 24
 
 
 @dataclass
 class Voice:
     note: int
+    zone: Zone
     pos: float
     step: float
-    gain: float
+    gain_l: float
+    gain_r: float
     releasing: bool = False
     release_gain: float = 1.0
 
@@ -32,8 +35,7 @@ class Voice:
 class SamplerEngine:
     def __init__(self, sr: int = SR) -> None:
         self.sr = sr
-        self.sample: np.ndarray | None = None  # (n, 2) float32
-        self.root = 60.0
+        self.instrument: Instrument | None = None
         self.voices: list[Voice] = []
         self.volume = 0.8
         self.sustain = False
@@ -42,33 +44,47 @@ class SamplerEngine:
         self._stream = None
 
     # --- Instrument ---------------------------------------------------------
+    @property
+    def sample(self) -> np.ndarray | None:
+        """Premier échantillon de l'instrument (None si rien n'est chargé)."""
+        return self.instrument.zones[0].data if self.instrument and self.instrument.zones else None
+
+    @property
+    def root(self) -> float:
+        return self.instrument.zones[0].root if self.instrument and self.instrument.zones else 60.0
+
     def load(self, data: np.ndarray, sr: int, root: float) -> None:
-        """Charge un son (n,) ou (n, canaux) avec sa note d'origine."""
-        x = data.astype(np.float32)
-        if x.ndim == 1:
-            x = x[:, None]
-        if x.shape[1] == 1:
-            x = np.repeat(x, 2, axis=1)
-        x = x[:, :2]
-        if sr != self.sr:  # remise à la fréquence du moteur
-            n = int(len(x) * self.sr / sr)
-            src = np.linspace(0, len(x) - 1, n)
-            x = np.stack([np.interp(src, np.arange(len(x)), x[:, c]) for c in range(2)], axis=1).astype(np.float32)
+        """Charge un simple son (n,) ou (n, canaux) avec sa note d'origine."""
+        self.set_instrument(from_sample(data, sr, root))
+
+    def set_instrument(self, instrument: Instrument) -> None:
         with self._lock:
-            self.sample = x
-            self.root = root
+            self.instrument = instrument
             self.voices.clear()
 
     # --- Notes --------------------------------------------------------------
     def note_on(self, note: int, velocity: int = 100) -> None:
-        if self.sample is None:
+        inst = self.instrument
+        if inst is None:
             return
-        step = 2 ** ((note - self.root) / 12)
+        zones = inst.zones_for(note, max(1, min(127, velocity)))
+        if not zones and inst.kind == "sample":
+            zones = inst.zones
+        vel = (velocity / 127) ** 1.5
         with self._lock:
             self._held.add(note)
-            if len(self.voices) >= MAX_VOICES:
-                self.voices.pop(0)
-            self.voices.append(Voice(note, 0.0, step, (velocity / 127) ** 1.5))
+            for z in zones:
+                if len(self.voices) >= MAX_VOICES:
+                    self.voices.pop(0)
+                step = 2 ** ((note - z.root) / 12) * z.sr / self.sr
+                gain = vel * z.gain
+                if z.data.shape[1] == 1:  # mono : panoramique à puissance constante
+                    angle = (z.pan + 1) * np.pi / 4
+                    gl, gr = gain * np.cos(angle) * 1.4142, gain * np.sin(angle) * 1.4142
+                else:
+                    gl = gain * min(1.0, 1 - z.pan)
+                    gr = gain * min(1.0, 1 + z.pan)
+                self.voices.append(Voice(note, z, 0.0, step, float(gl), float(gr)))
 
     def note_off(self, note: int) -> None:
         with self._lock:
@@ -101,14 +117,19 @@ class SamplerEngine:
     def render(self, frames: int) -> np.ndarray:
         out = np.zeros((frames, 2), dtype=np.float32)
         with self._lock:
-            x = self.sample
-            if x is None or not self.voices:
+            if not self.voices:
                 return out
-            n = len(x)
-            decay = 1.0 / max(1, int(RELEASE_S * self.sr))
             alive = []
+            idx = np.arange(frames)
             for v in self.voices:
-                pos = v.pos + v.step * np.arange(frames)
+                x = v.zone.data
+                n = len(x)
+                pos = v.pos + v.step * idx
+                if v.zone.loop is not None:
+                    ls, le = v.zone.loop
+                    over = pos >= le
+                    if over.any():
+                        pos[over] = ls + np.mod(pos[over] - ls, le - ls)
                 valid = pos < n - 1
                 if not valid.any():
                     continue
@@ -116,14 +137,26 @@ class SamplerEngine:
                 i = p.astype(np.int64)
                 frac = (p - i)[:, None]
                 chunk = x[i] * (1 - frac) + x[i + 1] * frac
-                env = np.full(len(p), v.gain, dtype=np.float32)
+                env = np.ones(len(p), dtype=np.float32)
                 if v.releasing:
+                    decay = 1.0 / max(1, int(v.zone.release * self.sr))
                     ramp = v.release_gain - decay * np.arange(len(p))
-                    env *= np.clip(ramp, 0, 1)
+                    env = np.clip(ramp, 0, 1).astype(np.float32)
                     v.release_gain = float(ramp[-1]) if len(ramp) else 0.0
-                out[: len(p)] += chunk * env[:, None]
-                v.pos = float(pos[-1] + v.step)
-                if v.pos < n - 1 and not (v.releasing and v.release_gain <= 0):
+                k = len(p)
+                if chunk.shape[1] == 1:
+                    mono = chunk[:, 0] * env
+                    out[:k, 0] += mono * v.gain_l
+                    out[:k, 1] += mono * v.gain_r
+                else:
+                    out[:k, 0] += chunk[:, 0] * env * v.gain_l
+                    out[:k, 1] += chunk[:, 1] * env * v.gain_r
+                last = float(v.pos + v.step * frames)
+                if v.zone.loop is not None and last >= v.zone.loop[1]:
+                    ls, le = v.zone.loop
+                    last = ls + (last - ls) % (le - ls)
+                v.pos = last
+                if valid.all() and v.pos < n - 1 and not (v.releasing and v.release_gain <= 0):
                     alive.append(v)
             self.voices = alive
         out *= self.volume

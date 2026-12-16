@@ -15,6 +15,7 @@ dependencies = [
     "sounddevice>=0.4.6",
     "onnxruntime>=1.20",
     "soxr>=0.5",
+    "python-rtmidi>=1.5; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]

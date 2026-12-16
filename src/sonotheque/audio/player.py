@@ -32,10 +32,10 @@ class Player:
 
     def play(self, path: str) -> float:
         """Joue le fichier depuis le début. Renvoie sa durée en secondes."""
-        import soundfile as sf
+        from sonotheque.audio.instrument import read_audio
 
         sd = self._backend()
-        data, sr = sf.read(path, dtype="float32", always_2d=True)
+        data, sr, _ = read_audio(path)  # instrument SF2/SFZ : on écoute une note de l'instrument
         sd.stop()
         sd.play(data, sr)
         self.current = path

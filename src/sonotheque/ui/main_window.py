@@ -8,10 +8,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QFile, QObject, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QFile, QObject, QSettings, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
+    QDialog,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -40,10 +41,13 @@ from sonotheque.library.importer import import_folder
 from sonotheque.search.categories import CATEGORY_TREE, expand, with_parents
 from sonotheque.search.engine import load_profiles
 from sonotheque.search.saved import SavedSearches, SavedSearchError
+from sonotheque.search.similar import SimilarityIndex, find_similar
 from sonotheque.search.scoring import SoundProfile, rank, sound_categories
 from sonotheque.ui.ai import AnalysisController, ai_enabled, set_ai_enabled
 from sonotheque.ui.banks import BanksController, BanksDialog
 from sonotheque.ui.builder import SearchBuilder
+from sonotheque.ui.category_dialog import CategoryDialog
+from sonotheque.ui.waveform import WaveformWidget
 from sonotheque.ui.flow import FlowLayout
 from sonotheque.ui.keyboard import KeyboardPanel, KeyFilter
 from sonotheque.ui.results import ResultRow, ResultsModel, ResultsView
@@ -51,6 +55,7 @@ from sonotheque.ui.theme import GOLD
 
 # Éléments de la colonne de gauche : (genre, valeur)
 NAV_ALL, NAV_FAV, NAV_COLLECTION, NAV_TYPE, NAV_REMOVED = "all", "fav", "collection", "type", "removed"
+NAV_SIMILAR = "similar"
 ORIGIN_LABELS = {"nom": "d'après le nom", "ia": "IA", "utilisateur": "choisi par toi"}
 
 
@@ -87,6 +92,7 @@ class MainWindow(QMainWindow):
         self.paths = self._paths()
         self.nav = (NAV_ALL, None)
         self.current_saved_id: int | None = None
+        self._similar_method = ""
         self._import_thread: QThread | None = None
 
         self.version = updater.current_version()
@@ -121,6 +127,8 @@ class MainWindow(QMainWindow):
         self.keys.toggle.toggled.connect(lambda on: on and self._load_instrument())
         self._instrument_timer = QTimer(self, singleShot=True, interval=150)
         self._instrument_timer.timeout.connect(self._load_instrument)
+        self.keys.midi_opened.connect(self._load_instrument)
+        QApplication.instance().applicationStateChanged.connect(self._on_app_state)
 
         self.refresh_sidebar()
         self.run_search()
@@ -274,15 +282,36 @@ class MainWindow(QMainWindow):
         self.insp_collect.setMenu(self.insp_collect_menu)
         self.insp_folder = QPushButton("Ouvrir le dossier")
         self.insp_folder.clicked.connect(self.open_folder)
+        self.waveform = WaveformWidget()
+        self.waveform.clicked.connect(lambda: self._current_row() and self.play(self._current_row()))
+        self.insp_similar = QPushButton("≈ Sons similaires", objectName="primary")
+        self.insp_similar.setToolTip("Affiche les sons de la bibliothèque qui ressemblent à celui-ci")
+        self.insp_similar.clicked.connect(self.find_similar_to_current)
+        self.insp_export = QPushButton("Exporter l'instrument…")
+        self.insp_export.setToolTip("Copie le son ou l'instrument (SF2, SFZ avec ses échantillons) dans un dossier")
+        self.insp_export.clicked.connect(lambda: self.export_sounds(self._selected_ids()))
+        self.insp_cats = QPushButton("Modifier les catégories…")
+        self.insp_cats.clicked.connect(lambda: self.edit_categories(self._selected_ids()))
         row.addWidget(self.insp_collect, 1)
         row.addWidget(self.insp_folder)
-        for w in (self.insp_title, self.insp_meta, self.insp_traits, self.insp_why, self.insp_origin, self.insp_collections):
+        iv.addWidget(self.insp_title)
+        iv.addWidget(self.waveform)
+        for w in (self.insp_meta, self.insp_traits, self.insp_why, self.insp_origin, self.insp_collections):
             iv.addWidget(w)
         iv.addSpacing(6)
-        iv.addWidget(self.insp_fav)
+        row0 = QHBoxLayout()
+        row0.addWidget(self.insp_similar, 1)
+        row0.addWidget(self.insp_fav, 1)
+        iv.addLayout(row0)
         iv.addLayout(row)
+        row2 = QHBoxLayout()
+        row2.addWidget(self.insp_export, 1)
+        row2.addWidget(self.insp_cats, 1)
+        iv.addLayout(row2)
         iv.addStretch(1)
         self.tabs.addTab(insp, "Inspecteur du son")
+        self._waveform_pending: str | None = None
+        self.tabs.currentChanged.connect(self._on_tab)
         self._set_inspector_enabled(False)
         return self.tabs
 
@@ -346,7 +375,14 @@ class MainWindow(QMainWindow):
         rows = self.conn.execute("SELECT id, path, sound_type, duration_s, source, license FROM sounds")
         return {r[0]: (r[1], r[2], r[3], r[4], r[5]) for r in rows}
 
+    @property
+    def similarity(self) -> SimilarityIndex:
+        if self._similarity is None:
+            self._similarity = SimilarityIndex.from_conn(self.conn)
+        return self._similarity
+
     def _load_profiles(self) -> None:
+        self._similarity: SimilarityIndex | None = None
         self.profiles: list[SoundProfile] = load_profiles(self.conn)
         self.removed_profiles: list[SoundProfile] = load_profiles(self.conn, removed=True)
         self._index_profiles()
@@ -386,6 +422,10 @@ class MainWindow(QMainWindow):
         lib = QTreeWidgetItem(self.tree, ["BIBLIOTHÈQUE", ""])
         lib.setData(0, Qt.ItemDataRole.UserRole, (None, None))
         item(lib, "Tous les sons", len(self.profiles), NAV_ALL)
+        if self.nav[0] == NAV_SIMILAR and self.nav[1] in self.by_id:
+            sim = item(lib, f"≈ Semblables à « {self.by_id[self.nav[1]].name} »", None, NAV_SIMILAR, self.nav[1])
+            sim.setForeground(0, QColor("#56b3a6"))
+            sim.setToolTip(0, sim.text(0))
         counts: dict[str | None, int] = {}
         for p in self.profiles:
             cats = with_parents(sound_categories(p)) or {None}
@@ -457,6 +497,9 @@ class MainWindow(QMainWindow):
             return value or "Non classés"
         if key == NAV_REMOVED:
             return "Sons retirés"
+        if key == NAV_SIMILAR:
+            ref = self.by_id.get(value)
+            return f"semblables à « {ref.name} »" if ref else "Sons similaires"
         return "Tous les sons"
 
     # ------------------------------------------------------------------ recherche
@@ -475,7 +518,19 @@ class MainWindow(QMainWindow):
             else:
                 cats = expand({value})
                 profiles = [p for p in profiles if sound_categories(p) & cats]
-        results = rank(profiles, c, limit=1000)
+        similar: dict[int, float] | None = None
+        if key == NAV_SIMILAR and value in self.by_id:
+            similar, method = find_similar(self.by_id[value], profiles, self.similarity)
+            self._similar_method = method
+        results = rank(profiles, c, limit=None if similar is not None else 1000)
+        if similar is not None:
+            # Ressemblance d'abord ; les critères éventuels filtrent et départagent.
+            for r in results:
+                sim = similar.get(r.sound_id, 0.0)
+                r.score = sim if c.is_empty() else 0.7 * sim + 0.3 * r.score
+            results = [r for r in results if r.sound_id in similar]
+            results.sort(key=lambda r: -r.score)
+            results = results[:300]
         if scope is not None and c.is_empty():  # favoris / collection : ordre d'ajout
             order = {sid: i for i, sid in enumerate(scope)}
             results.sort(key=lambda r: order.get(r.sound_id, 0))
@@ -486,19 +541,25 @@ class MainWindow(QMainWindow):
             path, _stype, dur, _src, _lic = self.paths[r.sound_id]
             stype = _display_type(self.by_id[r.sound_id], value if key == NAV_TYPE else None)
             why = ""
+            if similar is not None:
+                how = "écoute par l'IA" if self._similar_method == "ia" else "caractéristiques estimées"
+                why = f"Ressemblance avec « {self.by_id[value].name} » ({how})"
             if r.matched:
                 why = "Correspond : " + ", ".join(r.matched[:4])
             if r.unknown:
                 why += ("\n" if why else "") + "Inconnu pour ce son : " + ", ".join(r.unknown[:4])
             rows.append(ResultRow(r.sound_id, names[r.sound_id], path, stype, dur, r.percent, r.label, why, r.sound_id in favs))
-        self.model.set_rows(rows, show_score=not c.is_empty(), removed_view=key == NAV_REMOVED)
+        self.model.score_header = "Ressemblance" if similar is not None else "Pertinence"
+        self.model.set_rows(rows, show_score=similar is not None or not c.is_empty(), removed_view=key == NAV_REMOVED)
         self.last_results = {r.sound_id: r for r in results}
         self._refresh_active_bar()
         total = len(self.profiles) + len(self.removed_profiles)
         self.empty_hint.setVisible(total == 0)
         self.table.setVisible(total > 0)
         info = f"{len(rows)} résultat{'s' if len(rows) > 1 else ''} · {self._scope_label()}"
-        if not c.is_empty():
+        if similar is not None:
+            info += " · du plus ressemblant au moins ressemblant"
+        elif not c.is_empty():
             info += " · triés par pertinence"
         self.result_info.setText(info)
 
@@ -639,6 +700,10 @@ class MainWindow(QMainWindow):
         n = len(ids)
         suffix = f" ({n} sons)" if n > 1 else ""
         m.addAction("▶  Écouter", lambda: self._current_row() and self.play(self._current_row()))
+        m.addAction("≈  Trouver des sons similaires", self.find_similar_to_current)
+        m.addAction("Exporter l'instrument…" + suffix, lambda: self.export_sounds(ids))
+        m.addAction("Modifier les catégories…" + suffix, lambda: self.edit_categories(ids))
+        m.addSeparator()
         m.addAction("★  Ajouter aux favoris" + suffix, lambda: self.set_favorites(ids, True))
         m.addAction("☆  Retirer des favoris" + suffix, lambda: self.set_favorites(ids, False))
         self._fill_collection_menu(m.addMenu("Ajouter à une collection" + suffix), ids)
@@ -702,12 +767,17 @@ class MainWindow(QMainWindow):
             self.set_favorites(self.favorites.ids(), False)
 
     # ------------------------------------------------------------------ inspecteur
+    def _on_tab(self, index: int) -> None:
+        if index == 1 and self._waveform_pending:
+            self.waveform.set_path(self._waveform_pending)
+            self._waveform_pending = None
+
     def _current_row(self) -> ResultRow | None:
         idx = self.table.currentIndex()
         return idx.data(Qt.ItemDataRole.UserRole) if idx.isValid() else None
 
     def _set_inspector_enabled(self, on: bool) -> None:
-        for b in (self.insp_fav, self.insp_collect, self.insp_folder):
+        for b in (self.insp_fav, self.insp_collect, self.insp_folder, self.insp_similar, self.insp_export, self.insp_cats):
             b.setEnabled(on)
 
     def show_inspector(self, index) -> None:
@@ -716,6 +786,7 @@ class MainWindow(QMainWindow):
             self.insp_title.setText("Aucun son sélectionné")
             for lab in (self.insp_meta, self.insp_traits, self.insp_why, self.insp_origin, self.insp_collections):
                 lab.clear()
+            self.waveform.set_path(None)
             self._set_inspector_enabled(False)
             return
         self._set_inspector_enabled(True)
@@ -728,6 +799,10 @@ class MainWindow(QMainWindow):
             if v:
                 meta.append(v)
         self.insp_title.setText(row.name)
+        if self.tabs.currentIndex() == 1:
+            self.waveform.set_path(path)
+        else:  # dessinée seulement quand l'inspecteur est affiché
+            self._waveform_pending = path
         cats = self._categories_text(row.sound_id)
         self.insp_meta.setText(("Catégories : " + cats + "\n" if cats else "Catégorie inconnue\n") + " · ".join(meta))
         if profile.traits:
@@ -788,6 +863,9 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Lecture", f"Impossible de lire ce fichier :\n{row.path}\n\n{exc}")
             return
         self.model.set_playing(row.sound_id)
+        cur = self._current_row()
+        if cur is not None and cur.sound_id == row.sound_id:
+            self.waveform.start_playhead(duration)
         self.now_playing.setText(f"En lecture : {row.name} · {duration:.2f} s")
         QTimer.singleShot(int(duration * 1000) + 100, lambda sid=row.sound_id: self._finished(sid))
 
@@ -797,6 +875,7 @@ class MainWindow(QMainWindow):
             self.now_playing.setText("Rien en lecture")
 
     def stop(self) -> None:
+        self.waveform.stop_playhead()
         self.player.stop()
         self.model.set_playing(None)
         self.now_playing.setText("Rien en lecture")
@@ -806,10 +885,72 @@ class MainWindow(QMainWindow):
         if row is not None:
             self.play(row)
 
+    # ------------------------------------------------------------------ similaires, export, catégories
+    def find_similar_to_current(self) -> None:
+        row = self._current_row()
+        if row is None:
+            return
+        self._go((NAV_SIMILAR, row.sound_id))
+        self.refresh_sidebar()
+        if self.model.rows:
+            self.table.selectRow(0)
+        if self._similar_method != "ia":
+            self.statusBar().showMessage(
+                "Ressemblance estimée avec les caractéristiques : elle sera plus fine une fois l'analyse IA terminée.", 8000
+            )
+
+    def export_sounds(self, ids: list[int]) -> None:
+        from sonotheque.library.export import export_instrument
+
+        ids = [i for i in ids if i in self.paths]
+        if not ids:
+            return
+        last = QSettings().value("export/dossier", str(Path.home()), type=str)
+        folder = QFileDialog.getExistingDirectory(self, "Exporter vers le dossier…", last)
+        if not folder:
+            return
+        QSettings().setValue("export/dossier", folder)
+        done, failed = [], []
+        for sid in ids:
+            try:
+                done.append(export_instrument(self.paths[sid][0], folder))
+            except Exception as exc:  # noqa: BLE001
+                failed.append(f"{Path(self.paths[sid][0]).name} : {exc}")
+        msg = f"{len(done)} exporté(s) dans {folder}."
+        if failed:
+            QMessageBox.warning(self, "Export", msg + "\n\nNon exportés :\n" + "\n".join(failed[:10]))
+        else:
+            self.statusBar().showMessage(msg, 10000)
+
+    def edit_categories(self, ids: list[int]) -> None:
+        ids = [i for i in ids if i in self.by_id]
+        if not ids:
+            return
+        first = self.by_id[ids[0]]
+        title = first.name if len(ids) == 1 else f"{len(ids)} sons"
+        dlg = CategoryDialog(title, sound_categories(first), self)
+        result = dlg.exec()
+        if result == QDialog.DialogCode.Rejected:
+            return
+        chosen = [] if result == CategoryDialog.RESET else dlg.selected()
+        curation.set_user_categories(self.conn, ids, chosen)
+        current = self.table.currentIndex().row()
+        self.reload_library()
+        if self.model.rows and current >= 0:
+            self.table.selectRow(min(current, len(self.model.rows) - 1))
+        self.statusBar().showMessage(
+            "Catégories enregistrées." if chosen else "Retour au classement automatique.", 6000
+        )
+
     # ------------------------------------------------------------------ clavier
+    def _on_app_state(self, state) -> None:
+        if state == Qt.ApplicationState.ApplicationActive:
+            self.keys.resume_midi()
+        else:
+            self.keys.release_midi()  # FL Studio peut utiliser le clavier MIDI
     def _on_current_changed(self, current, _previous) -> None:
         self.show_inspector(current)
-        if self.keys.toggle.isChecked():
+        if self.keys.active:
             self._instrument_timer.start()
 
     def _load_instrument(self) -> None:

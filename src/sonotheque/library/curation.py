@@ -46,3 +46,45 @@ def forget_sounds(conn: sqlite3.Connection, sound_ids: int | Iterable[int]) -> l
     with conn:
         conn.execute(f"DELETE FROM sounds WHERE id IN ({marks})", ids)
     return paths
+
+
+def user_categories(conn: sqlite3.Connection, sound_id: int) -> list[str]:
+    return [r[0] for r in conn.execute(
+        "SELECT category FROM sound_categories WHERE sound_id = ? AND origin = 'utilisateur'", (sound_id,)
+    )]
+
+
+def set_user_categories(conn: sqlite3.Connection, sound_ids: int | Iterable[int], categories: Iterable[str]) -> None:
+    """Catégories choisies à la main : elles remplacent celles du nom et de l'IA pour ces sons.
+
+    Une liste vide rend la main au classement automatique (nom du fichier, puis IA).
+    """
+    from pathlib import Path
+
+    from sonotheque.library.importer import guess_categories
+    from sonotheque.search.categories import CATEGORY_TREE
+
+    ids = _ids(sound_ids)
+    cats = list(dict.fromkeys(categories))
+    precise = [c for c in cats if c not in CATEGORY_TREE] or cats
+    with conn:
+        for sid in ids:
+            conn.execute("DELETE FROM sound_categories WHERE sound_id = ? AND origin = 'utilisateur'", (sid,))
+            if cats:
+                conn.executemany(
+                    "INSERT OR REPLACE INTO sound_categories(sound_id, category, confidence, origin) VALUES (?, ?, 1.0, 'utilisateur')",
+                    [(sid, c) for c in cats],
+                )
+                conn.execute("UPDATE sounds SET sound_type = ? WHERE id = ?", (precise[0], sid))
+                continue
+            # Retour à l'automatique : on refait la déduction d'après le nom du fichier.
+            row = conn.execute("SELECT path FROM sounds WHERE id = ?", (sid,)).fetchone()
+            auto = guess_categories(Path(row[0])) if row else []
+            conn.executemany(
+                "INSERT OR IGNORE INTO sound_categories(sound_id, category, confidence, origin) VALUES (?, ?, 1.0, 'nom')",
+                [(sid, c) for c in auto],
+            )
+            best = auto[0] if auto else conn.execute(
+                "SELECT category FROM sound_categories WHERE sound_id = ? ORDER BY confidence DESC LIMIT 1", (sid,)
+            ).fetchone()
+            conn.execute("UPDATE sounds SET sound_type = ? WHERE id = ?", (best if isinstance(best, str) or best is None else best[0], sid))

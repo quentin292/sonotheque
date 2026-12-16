@@ -223,3 +223,84 @@ def test_inspecteur_affiche_les_categories(window):
     window.tabs.setCurrentIndex(1)
     _select(window, "Big Impact")
     assert "Impacts (d'après le nom)" in window.insp_meta.text()
+
+
+def test_sons_similaires_caracteristiques_puis_ia(window):
+    import numpy as np
+
+    from sonotheque.ui.main_window import NAV_SIMILAR
+
+    _select(window, "Dark Riser")
+    window.find_similar_to_current()
+    ref = next(p for p in window.profiles if p.name == "Dark Riser")
+    assert window.nav == (NAV_SIMILAR, ref.id)
+    assert "Dark Riser" not in names(window) and len(names(window)) == 2
+    assert window.model.show_score and window._similar_method == "caractéristiques"
+    # Avec des empreintes IA : la plus proche passe en tête
+    ids = {p.name: p.id for p in window.profiles}
+    vec = {"Dark Riser": [1, 0, 0], "Soft Pad": [0.9, 0.1, 0], "Big Impact": [0, 1, 0]}
+    with window.conn:
+        for n, v in vec.items():
+            window.conn.execute(
+                "INSERT INTO sound_embeddings VALUES (?, 'laion-clap-htsat-unfused', ?)",
+                (ids[n], np.array(v + [0] * 509, np.float32).tobytes()),
+            )
+    window.reload_library()
+    assert names(window) == ["Soft Pad", "Big Impact"] and window._similar_method == "ia"
+    assert window.model.rows[0].percent > 90 and window.model.rows[1].percent == 0
+    assert window._find_nav_item((NAV_SIMILAR, ref.id)) is not None
+
+
+def test_modifier_les_categories_a_la_main(window, monkeypatch):
+    from sonotheque.ui.category_dialog import CategoryDialog
+
+    _select(window, "Soft Pad")
+    sid = window._current_row().sound_id
+    monkeypatch.setattr(CategoryDialog, "exec", lambda self: (self.set_checked({"Textures", "Drones"}), 1)[1])
+    window.edit_categories([sid])
+    p = window.by_id[sid]
+    assert set(p.categories) == {"Textures", "Drones"} and p.sound_type == "Drones"
+    window.tabs.setCurrentIndex(1)
+    _select(window, "Soft Pad")
+    assert "choisi par toi" in window.insp_meta.text()
+    # L'IA ne remplace pas ce choix
+    from sonotheque.analysis.pipeline import reclassify
+
+    reclassify(window.conn)
+    window.reload_library()
+    assert set(window.by_id[sid].categories) == {"Textures", "Drones"}
+    monkeypatch.setattr(CategoryDialog, "exec", lambda self: CategoryDialog.RESET)
+    window.edit_categories([sid])
+    assert set(window.by_id[sid].categories) == {"Pads"}
+
+
+def test_export_et_forme_d_onde(window, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+
+    dest = tmp_path / "vers FL"
+    dest.mkdir()
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a, **k: str(dest))
+    window.tabs.setCurrentIndex(1)
+    _select(window, "Big Impact")
+    assert window.waveform.data is not None and window.waveform.duration > 0
+    window.insp_export.click()
+    assert (dest / "Big Impact.wav").is_file()
+
+
+def test_instrument_sf2_et_clavier_midi(window, tmp_path):
+    from sonotheque.audio.midi import parse
+    from tests.test_instrument import make_sf2, sine
+
+    sf2 = make_sf2(tmp_path / "Bells.sf2", [("Bells", sine(440), 69, (0, 127)), ("Bass", sine(110), 45, (20, 60))])
+    window.keys.load_sound(str(sf2), "Bells")
+    assert window.keys.engine.instrument.kind == "sf2"
+    assert window.keys.preset.count() == 2 and not window.keys.preset.isHidden()
+    window.keys._on_preset(1)
+    assert window.keys.engine.instrument.preset_index == 1
+    played = []
+    window.keys._audio_ok = True
+    window.keys.engine.note_on = lambda n, v: played.append((n, v))
+    assert parse([0x90, 60, 0]) == ("off", 60, 0) and parse([0xB0, 64, 127]) == ("sustain", 64, 127)
+    window.keys.midi.handle([0x90, 48, 90])
+    window.keys.midi.handle([0xB0, 64, 127])
+    assert played == [(48, 90)] and window.keys.sustain.isChecked()

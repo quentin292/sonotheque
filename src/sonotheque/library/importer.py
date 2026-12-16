@@ -170,8 +170,17 @@ def guess_bpm(path: Path) -> float | None:
 
 
 def find_audio_files(folder: Path) -> Iterator[Path]:
-    for p in sorted(folder.rglob("*")):
-        if p.suffix.lower() in AUDIO_EXT and p.is_file():
+    """Sons et instruments (SF2, SFZ). Les échantillons utilisés par un SFZ ne sont pas listés un par un :
+    l'instrument entier apparaît une seule fois."""
+    from sonotheque.audio.instrument import INSTRUMENT_EXT, sfz_samples
+
+    files = [p for p in sorted(folder.rglob("*")) if p.suffix.lower() in AUDIO_EXT | INSTRUMENT_EXT and p.is_file()]
+    used: set[Path] = set()
+    for p in files:
+        if p.suffix.lower() == ".sfz":
+            used.update(sfz_samples(p))
+    for p in files:
+        if not used or p.resolve() not in used:
             yield p
 
 
@@ -209,7 +218,10 @@ def import_folder(
             rel = path.relative_to(folder)
             categories = guess_categories(rel) or ([default_type] if default_type else []) or guess_categories(path)
             sound_type = categories[0] if categories else None
-            fam = "fx" if sound_type in FX_FAMILY else (family or ("sample" if sound_type else None))
+            if path.suffix.lower() in (".sf2", ".sfz"):
+                fam = "instrument"
+            else:
+                fam = "fx" if sound_type in FX_FAMILY else (family or ("sample" if sound_type else None))
             row = {
                 "path": str(path.resolve()),
                 "name": path.stem.replace("_", " ").strip(),

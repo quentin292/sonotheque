@@ -91,12 +91,11 @@ def features(x48k_mono: np.ndarray) -> np.ndarray:
 
 
 def load_mono_48k(path: str) -> np.ndarray:
-    import soundfile as sf
     import soxr
 
-    info = sf.info(path)
-    frames = int(min(info.frames, info.samplerate * 10.5))
-    data, sr = sf.read(path, frames=frames, dtype="float32", always_2d=True)
+    from sonotheque.audio.instrument import read_audio
+
+    data, sr, _ = read_audio(path, 10.5)
     mono = data.mean(axis=1)
     return soxr.resample(mono, sr, SR) if sr != SR else mono
 

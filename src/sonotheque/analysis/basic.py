@@ -99,10 +99,8 @@ def analyse(samples: np.ndarray, sr: int) -> Analysis:
 
 
 def analyse_file(path: str) -> tuple[Analysis, float, int, int]:
-    """Analyse un fichier. Renvoie (analyse, durée, fréquence, canaux)."""
-    import soundfile as sf
+    """Analyse un fichier (pour un instrument SF2/SFZ : une note jouée). Renvoie (analyse, durée, fréquence, canaux)."""
+    from sonotheque.audio.instrument import read_audio
 
-    info = sf.info(path)
-    frames = int(min(info.frames, MAX_SECONDS * info.samplerate))
-    data, sr = sf.read(path, frames=frames, dtype="float32", always_2d=True)
-    return analyse(data, sr), info.duration, info.samplerate, info.channels
+    data, sr, duration = read_audio(path, MAX_SECONDS)
+    return analyse(data, sr), duration, sr, data.shape[1]

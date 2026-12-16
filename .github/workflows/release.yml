@@ -58,6 +58,7 @@ jobs:
           --add-data "src/sonotheque/analysis/prompts.npz:sonotheque/analysis"
           --hidden-import onnxruntime
           --hidden-import soxr
+          --hidden-import rtmidi
           packaging/launcher.py
 
       - name: Vérifier le moteur IA dans le paquet

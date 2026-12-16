@@ -4,7 +4,7 @@ import numpy as np
 import soundfile as sf
 
 from sonotheque.analysis.basic import analyse
-from sonotheque.library.importer import guess_bpm, guess_genres, guess_type, import_folder
+from sonotheque.library.importer import guess_bpm, guess_categories, guess_genres, guess_type, import_folder
 from sonotheque.search.criteria import SearchCriteria
 from sonotheque.search.engine import search
 
@@ -29,7 +29,11 @@ def pad(seconds=6.0):
 
 def test_deductions_depuis_le_nom():
     assert guess_type(Path("Packs/Hard Techno FX/Risers/Dark_Rise_01.wav")) == "Risers"
-    assert guess_type(Path("Packs/Basses/Reese 128bpm.wav")) == "Basses"
+    assert guess_type(Path("Packs/Basses/Reese 128bpm.wav")) == "Reese"
+    assert guess_categories(Path("FX/Reverse Crash 02.wav")) == ["Cymbales", "Reverses"]
+    assert guess_categories(Path("Loops/Techno Drum Loop 130bpm.wav")) == ["Boucles de batterie"]
+    assert guess_categories(Path("Kits/Kicks/BD_01.wav")) == ["Kicks"]  # d'après le dossier
+    assert guess_type(Path("808 Long Dist.wav")) == "808"
     assert guess_type(Path("Packs/Harp/notes.wav")) is None  # « harp » n'est pas « arp »
     assert guess_genres(Path("Hard Techno Vol 2/kick.wav")) == {"Hard Techno"}
     assert guess_bpm(Path("Loop_Acid_132BPM_Fmin.wav")) == 132.0

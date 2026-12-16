@@ -74,7 +74,7 @@ def test_installation_et_import_avec_provenance(tmp_path, conn):
     c = db.connect(db_path)
     rows = {r["name"]: r for r in c.execute("SELECT name, sound_type, source, license, family FROM sounds")}
     assert rows["Deep Bass C1"]["sound_type"] == "Basses"  # deviné d'après le nom
-    assert rows["Kick 01"]["sound_type"] == "Percussions"
+    assert rows["Kick 01"]["sound_type"] == "Kicks"  # sous-catégorie de Percussions
     assert all(r["source"] == "Demo" and "crédit" in r["license"] for r in rows.values())
     # Déjà à jour : rien à refaire
     assert packs.pending([pack], packs.State(root)) == []

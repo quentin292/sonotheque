@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass, field
 
+from sonotheque.search.categories import ALL_CATEGORIES, CATEGORY_TREE, expand
+
 # Curseurs subjectifs (1 à 10). Absents du dictionnaire = neutres.
 TRAITS: tuple[str, ...] = (
     "Créativité", "Agressivité", "Énergie", "Profondeur", "Luminosité", "Originalité",
@@ -29,16 +31,12 @@ GENRES: tuple[str, ...] = (
     "Dubstep", "Cinematic", "Classical", "Experimental",
 )
 
-SOUND_TYPES: tuple[str, ...] = (
-    "Basses", "Leads", "Pads", "Plucks", "Keys", "Arpeggios", "Textures", "Percussions",
-    "Instruments orchestraux", "FX", "Transitions", "Risers", "Impacts", "Sweeps",
-    "Glitches", "Downlifters", "Ambiances",
-)
+# Catégories et sous-catégories (voir search/categories.py)
+SOUND_TYPES: tuple[str, ...] = ALL_CATEGORIES
+TOP_TYPES: tuple[str, ...] = tuple(CATEGORY_TREE)
 
 # « FX » sélectionne toute la famille des effets.
-FX_TYPES: frozenset[str] = frozenset(
-    {"FX", "Transitions", "Risers", "Impacts", "Sweeps", "Glitches", "Downlifters", "Ambiances"}
-)
+FX_TYPES: frozenset[str] = frozenset(expand({"FX"}))
 
 USAGES: tuple[str, ...] = ("intro", "build-up", "break", "drop", "transition", "outro")
 EVOLUTIONS: tuple[str, ...] = ("montée", "descente", "impact", "texture", "stable")

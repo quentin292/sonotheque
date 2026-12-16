@@ -10,14 +10,19 @@ from sonotheque.search.criteria import SearchCriteria
 from sonotheque.search.scoring import ScoreResult, SoundProfile, rank
 
 
-def load_profiles(conn: sqlite3.Connection, only_ids: Iterable[int] | None = None) -> list[SoundProfile]:
-    """Charge les profils (éventuellement limités à une liste : favoris, collection)."""
-    where, params = "", []
+def load_profiles(
+    conn: sqlite3.Connection, only_ids: Iterable[int] | None = None, removed: bool = False
+) -> list[SoundProfile]:
+    """Charge les profils (éventuellement limités à une liste : favoris, collection).
+
+    Les sons retirés sont exclus, sauf avec `removed=True` (liste « Sons retirés »).
+    """
+    where, params = "WHERE removed_at IS NOT NULL" if removed else "WHERE removed_at IS NULL", []
     if only_ids is not None:
         ids = list(only_ids)
         if not ids:
             return []
-        where = f"WHERE id IN ({','.join('?' * len(ids))})"
+        where += f" AND id IN ({','.join('?' * len(ids))})"
         params = ids
 
     traits: dict[int, dict[str, tuple[float, float]]] = defaultdict(dict)
@@ -26,6 +31,10 @@ def load_profiles(conn: sqlite3.Connection, only_ids: Iterable[int] | None = Non
     tags: dict[tuple[int, str], dict[str, float]] = defaultdict(dict)
     for r in conn.execute("SELECT sound_id, kind, tag, weight FROM sound_tags"):
         tags[(r[0], r[1])][r[2]] = r[3]
+
+    cats: dict[int, dict[str, float]] = defaultdict(dict)
+    for sid, cat, conf in conn.execute("SELECT sound_id, category, confidence FROM sound_categories"):
+        cats[sid][cat] = conf
 
     profiles = []
     for r in conn.execute(f"SELECT * FROM sounds {where}", params):
@@ -36,6 +45,7 @@ def load_profiles(conn: sqlite3.Connection, only_ids: Iterable[int] | None = Non
                 id=sid,
                 name=r["name"],
                 sound_type=r["sound_type"],
+                categories=cats.get(sid, {}),
                 traits=traits.get(sid, {}),
                 moods=moods,
                 genres=genres,

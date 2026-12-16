@@ -76,12 +76,41 @@ MIGRATIONS: list[str] = [
     CREATE INDEX idx_sounds_type ON sounds(sound_type);
     CREATE INDEX idx_tags_tag ON sound_tags(kind, tag);
     """,
+    # 2 — catégories multiples, empreintes CLAP, sources des caractéristiques, sons retirés
+    """
+    CREATE TABLE sound_categories (
+        sound_id    INTEGER NOT NULL REFERENCES sounds(id) ON DELETE CASCADE,
+        category    TEXT NOT NULL,
+        confidence  REAL NOT NULL DEFAULT 1.0,
+        origin      TEXT NOT NULL CHECK (origin IN ('nom', 'ia', 'utilisateur')),
+        PRIMARY KEY (sound_id, category)
+    );
+    CREATE INDEX idx_categories ON sound_categories(category);
+    CREATE TABLE sound_embeddings (
+        sound_id    INTEGER PRIMARY KEY REFERENCES sounds(id) ON DELETE CASCADE,
+        model       TEXT NOT NULL,
+        vector      BLOB NOT NULL
+    );
+    -- Valeurs brutes par origine ('dsp' = mesure, 'ia' = CLAP), fusionnées dans sound_traits.
+    CREATE TABLE sound_trait_sources (
+        sound_id    INTEGER NOT NULL REFERENCES sounds(id) ON DELETE CASCADE,
+        trait       TEXT NOT NULL,
+        origin      TEXT NOT NULL,
+        value       REAL NOT NULL,
+        confidence  REAL NOT NULL,
+        PRIMARY KEY (sound_id, trait, origin)
+    );
+    INSERT INTO sound_trait_sources SELECT sound_id, trait, 'dsp', value, confidence FROM sound_traits;
+    INSERT INTO sound_categories SELECT id, sound_type, 1.0, 'nom' FROM sounds WHERE sound_type IS NOT NULL;
+    -- Sons retirés par l'utilisateur : masqués, restaurables, jamais réimportés comme nouveaux.
+    ALTER TABLE sounds ADD COLUMN removed_at TEXT;
+    """,
 ]
 
 
 def connect(path: Path | str) -> sqlite3.Connection:
     """Ouvre (et crée ou met à niveau si besoin) la base."""
-    conn = sqlite3.connect(str(path))
+    conn = sqlite3.connect(str(path), timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
@@ -95,6 +124,11 @@ def migrate(conn: sqlite3.Connection) -> None:
         with conn:
             conn.executescript(script)
             conn.execute(f"PRAGMA user_version = {number}")
+    if 0 < version < 2:
+        # Bibliothèque existante : on reclasse les noms de fichiers avec les catégories précises (808, Kicks…).
+        from sonotheque.library.importer import refresh_name_categories
+
+        refresh_name_categories(conn)
 
 
 def default_path() -> Path:

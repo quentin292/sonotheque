@@ -110,7 +110,7 @@ def test_favoris_et_collections(window):
 def test_recherche_enregistree_restaure_tous_les_reglages(window):
     b = window.builder
     window.query.setText("riser")
-    b.types.buttons["Risers"].click()
+    b.subtypes["FX"].buttons["Risers"].click()
     b.moods.buttons["Industriel"].click()
     b.sliders["Tension"].set_value(8)
     b.criteria.set_slider("Tension", 8)
@@ -123,7 +123,7 @@ def test_recherche_enregistree_restaure_tous_les_reglages(window):
     assert b.criteria.is_empty()
     window.load_saved(sid)
     assert window.query.text() == "riser"
-    assert b.types.buttons["Risers"].isChecked() and b.moods.buttons["Industriel"].isChecked()
+    assert b.subtypes["FX"].buttons["Risers"].isChecked() and b.moods.buttons["Industriel"].isChecked()
     assert b.sliders["Tension"].toggle.isChecked() and b.sliders["Tension"].slider.value() == 8
     assert b.dur_max.value() == 10 and b.fx_section.isVisibleTo(window)
 
@@ -135,3 +135,91 @@ def test_inspecteur_et_glisser_vers_fl_studio(window):
     assert "Droits non vérifiés" in window.insp_origin.text()
     mime = window.model.mimeData([window.model.index(0, 1)])
     assert mime.urls()[0].toLocalFile().endswith(".wav")
+
+
+def _select(w, name):
+    row = names(w).index(name)
+    w.table.selectRow(row)
+    w.table.setCurrentIndex(w.model.index(row, 1))
+    QApplication.processEvents()
+
+
+def test_categories_hierarchiques_dans_la_colonne_de_gauche(window):
+    from sonotheque.ui.main_window import NAV_TYPE
+
+    fx = window._find_nav_item((NAV_TYPE, "FX"))
+    assert fx is not None and fx.text(1) == "2"
+    children = {fx.child(i).text(0) for i in range(fx.childCount())}
+    assert {"Risers", "Impacts"} <= children
+    window._go((NAV_TYPE, "FX"))
+    assert sorted(names(window)) == ["Big Impact", "Dark Riser"]
+    window._go((NAV_TYPE, "Risers"))
+    assert names(window) == ["Dark Riser"]
+    assert window.model.rows[0].sound_type == "Risers"
+
+
+def test_sous_types_dans_le_constructeur(window):
+    b = window.builder
+    b.types.buttons["FX"].click()
+    sub = b.subtypes["FX"]
+    assert sub.isVisibleTo(window)
+    sub.buttons["Impacts"].click()
+    window.run_search()
+    assert "Impacts" in b.criteria.types
+    assert names(window)[0] == "Big Impact"
+
+
+def test_retirer_puis_restaurer_un_son(window):
+    from sonotheque.ui.main_window import NAV_REMOVED
+    from sonotheque.ui.results import COL_REMOVE
+
+    _select(window, "Soft Pad")
+    row = window.model.rows[names(window).index("Soft Pad")]
+    window.table.remove_clicked.emit(row)
+    assert "Soft Pad" not in names(window)
+    assert window.undo_btn.isVisible()
+    removed = window._find_nav_item((NAV_REMOVED, None))
+    assert removed.text(1) == "1"
+    window._go((NAV_REMOVED, None))
+    assert names(window) == ["Soft Pad"]
+    assert window.model.data(window.model.index(0, COL_REMOVE)) == "↺"
+    window.table.remove_clicked.emit(window.model.rows[0])
+    assert names(window) == []
+    window._go(("all", None))
+    assert "Soft Pad" in names(window)
+    # Annuler depuis la barre d'état
+    window.remove_sounds([row.sound_id])
+    window.undo_btn.click()
+    assert "Soft Pad" in names(window)
+    # Le retrait persiste dans la base
+    window.remove_sounds([row.sound_id])
+    window.reload_library()
+    assert "Soft Pad" not in names(window)
+
+
+def test_clavier_pc_joue_le_son_selectionne(window):
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+
+    played = []
+    window.keys.engine.note_on = lambda n, v: played.append(n)
+    window.keys._audio_ok = True
+    _select(window, "Soft Pad")
+    ev = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_A, Qt.KeyboardModifier.NoModifier, "a")
+    assert not window.keys.handle_key(ev, True)  # clavier désactivé
+    window.keys.toggle.click()
+    window._instrument_timer.timeout.emit()
+    assert window.keys.engine.sample is not None
+    assert "Soft Pad" in window.keys.info.text()
+    assert window.keys.handle_key(ev, True)
+    window.keys.handle_key(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Z, Qt.KeyboardModifier.NoModifier, "z"), True)
+    assert played == [60, 62]  # A = Do5, Z = Ré5
+    window.keys.up.click()
+    window.keys.handle_key(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_E, Qt.KeyboardModifier.NoModifier, "e"), True)
+    assert played[-1] == 76  # Mi6
+
+
+def test_inspecteur_affiche_les_categories(window):
+    window.tabs.setCurrentIndex(1)
+    _select(window, "Big Impact")
+    assert "Impacts (d'après le nom)" in window.insp_meta.text()

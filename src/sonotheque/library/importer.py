@@ -15,32 +15,69 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from sonotheque.search.categories import CATEGORY_TREE, PARENT
+
 log = logging.getLogger(__name__)
 
 AUDIO_EXT = {".wav", ".aif", ".aiff", ".flac", ".ogg", ".mp3"}
 LICENSE_UNKNOWN = "Droits non vérifiés"
 
-# Mot-clé (nom ou dossier) -> type de son. Le premier trouvé l'emporte, du plus précis au plus général.
+# Mot-clé (nom ou dossier) -> catégorie. Un nom peut correspondre à plusieurs catégories
+# (« Reverse Crash » = Reverses + Cymbales). L'ordre va du plus précis au plus général.
 TYPE_KEYWORDS: list[tuple[tuple[str, ...], str]] = [
+    (("808",), "808"),
+    (("reese",), "Reese"),
+    (("acid", "303"), "Acid"),
+    (("wobble",), "Wobbles"),
+    (("sub bass", "subbass", "sub "), "Sub-basses"),
+    (("supersaw",), "Supersaws"),
+    (("rhodes", "epiano", "e piano", "wurli", "electric piano"), "Pianos électriques"),
+    (("piano",), "Pianos"),
+    (("organ", "orgue"), "Orgues"),
+    (("stab",), "Stabs"),
+    (("chord", "accord"), "Chords"),
+    (("drum loop", "drumloop", "beat loop", "top loop", "perc loop", "groove"), "Boucles de batterie"),
+    (("kick", "bassdrum", "bass drum"), "Kicks"),
+    (("snare", "snr"), "Snares"),
+    (("clap",), "Claps"),
+    (("hihat", "hi hat", "hat", "hh "), "Hi-hats"),
+    (("crash", "ride", "cymbal", "cymbale"), "Cymbales"),
+    (("tom",), "Toms"),
+    (("rim",), "Rimshots"),
+    (("shaker", "tamb"), "Shakers"),
+    (("conga", "bongo", "cowbell", "perc"), "Percussions diverses"),
+    (("vocal chop", "vox chop", "chop"), "Vocal chops"),
+    (("vocal", "vox", "voice", "voix", "acapella"), "Chants"),
+    (("guitar", "gtr", "guitare"), "Guitares"),
+    (("string", "violin", "violon", "cello", "viola"), "Cordes"),
+    (("brass", "cuivre", "trumpet", "trombone", "horn"), "Cuivres"),
+    (("flute", "clarinet", "oboe", "woodwind", "bassoon"), "Bois"),
+    (("orchestr",), "Instruments orchestraux"),
     (("downlifter", "downsweep", "fall"), "Downlifters"),
     (("riser", "uplifter", "build", "rise", "upsweep", "montee"), "Risers"),
     (("impact", "boom", "braam", "slam", "hit"), "Impacts"),
     (("sweep",), "Sweeps"),
-    (("glitch", "stutter", "tape stop", "tapestop", "repeat"), "Glitches"),
-    (("transition", "whoosh", "reverse", "crash"), "Transitions"),
-    (("drone", "texture", "noise"), "Textures"),
-    (("atmo", "ambience", "ambiance", "ambient", "soundscape"), "Ambiances"),
-    (("bass", "basse", "808", "reese", "sub"), "Basses"),
+    (("glitch", "stutter", "repeat"), "Glitches"),
+    (("tape stop", "tapestop"), "Tape stops"),
+    (("whoosh", "swoosh"), "Whooshes"),
+    (("reverse", "reversed"), "Reverses"),
+    (("transition",), "Transitions"),
+    (("drone",), "Drones"),
+    (("noise", "bruit"), "Bruits"),
+    (("texture",), "Textures"),
+    (("atmo", "ambience", "ambiance", "ambient", "soundscape", "field"), "Ambiances"),
+    (("bass", "basse"), "Basses"),
     (("lead",), "Leads"),
     (("pad", "nappe"), "Pads"),
     (("pluck",), "Plucks"),
     (("arp",), "Arpeggios"),
-    (("piano", "keys", "rhodes", "organ", "orgue", "epiano"), "Keys"),
-    (("string", "violin", "violon", "cello", "brass", "cuivre", "orchestr", "flute", "woodwind"), "Instruments orchestraux"),
-    (("kick", "snare", "hat", "clap", "perc", "tom", "cymbal", "ride", "shaker", "drum"), "Percussions"),
+    (("keys",), "Keys"),
+    (("synth",), "Synthés"),
+    (("drum", "percussion"), "Percussions"),
+    (("loop", "boucle"), "Boucles"),
     (("fx", "sfx", "effect"), "FX"),
 ]
-FX_FAMILY = {"FX", "Transitions", "Risers", "Impacts", "Sweeps", "Glitches", "Downlifters", "Ambiances", "Textures"}
+FX_FAMILY = set(CATEGORY_TREE["FX"]) | {"FX", "Ambiances", "Textures", "Drones", "Bruits"}
 
 GENRE_KEYWORDS: list[tuple[str, str]] = [
     ("hard techno", "Hard Techno"), ("hardtechno", "Hard Techno"), ("industrial techno", "Industrial Techno"),
@@ -62,14 +99,57 @@ def _norm(text: str) -> str:
     return re.sub(r"[_\-.]+", " ", text)
 
 
-def guess_type(path: Path) -> str | None:
-    """D'abord le nom du fichier, puis les dossiers du plus proche au plus lointain."""
+def _match(words: str) -> list[str]:
+    found: list[str] = []
+    for keys, category in TYPE_KEYWORDS:
+        if any(re.search(rf"(?<![a-z0-9]){re.escape(k)}", words) for k in keys):
+            if category not in found:
+                found.append(category)
+    # Une catégorie principale déjà couverte par une sous-catégorie trouvée est superflue.
+    return [c for c in found if not any(PARENT.get(o) == c for o in found)]
+
+
+def guess_categories(path: Path) -> list[str]:
+    """Catégories d'après le nom du fichier, sinon d'après le dossier le plus proche qui en dit quelque chose.
+
+    « Drum Loop » donne Boucles de batterie ; un dossier « Kicks » classe tous ses fichiers en Kicks.
+    """
     for part in [path.stem, *(p.name for p in path.parents)]:
-        words = _norm(part)
-        for keys, sound_type in TYPE_KEYWORDS:
-            if any(re.search(rf"(?<![a-z]){re.escape(k)}", words) for k in keys):
-                return sound_type
-    return None
+        found = _match(" " + _norm(part) + " ")
+        if found:
+            if "Boucles de batterie" in found:
+                found = [c for c in found if PARENT.get(c) != "Percussions" and c != "Percussions"] or found
+            return found
+    return []
+
+
+def guess_type(path: Path) -> str | None:
+    """Catégorie principale déduite du nom (la plus précise)."""
+    cats = guess_categories(path)
+    return cats[0] if cats else None
+
+
+def refresh_name_categories(conn) -> int:
+    """Reclasse d'après les noms de fichiers les sons déjà importés (mise à niveau de la taxonomie)."""
+    rows = conn.execute("SELECT id, path FROM sounds").fetchall()
+    changed = 0
+    with conn:
+        for sid, path in rows:
+            cats = guess_categories(Path(path))
+            if not cats:
+                continue
+            conn.execute("DELETE FROM sound_categories WHERE sound_id = ? AND origin = 'nom'", (sid,))
+            conn.executemany(
+                "INSERT OR REPLACE INTO sound_categories (sound_id, category, confidence, origin) VALUES (?, ?, 1.0, 'nom')",
+                [(sid, c) for c in cats],
+            )
+            fam_fx = cats[0] in FX_FAMILY
+            conn.execute(
+                "UPDATE sounds SET sound_type = ?, family = CASE WHEN ? THEN 'fx' ELSE family END WHERE id = ?",
+                (cats[0], fam_fx, sid),
+            )
+            changed += 1
+    return changed
 
 
 def guess_genres(path: Path) -> set[str]:
@@ -127,7 +207,8 @@ def import_folder(
             progress(i, len(files), path.name)
         try:
             rel = path.relative_to(folder)
-            sound_type = guess_type(rel) or default_type or guess_type(path)
+            categories = guess_categories(rel) or ([default_type] if default_type else []) or guess_categories(path)
+            sound_type = categories[0] if categories else None
             fam = "fx" if sound_type in FX_FAMILY else (family or ("sample" if sound_type else None))
             row = {
                 "path": str(path.resolve()),
@@ -166,11 +247,21 @@ def import_folder(
                     "INSERT INTO sound_tags(sound_id, kind, tag, weight) VALUES (?, 'genre', ?, 0.8)",
                     [(sid, g) for g in sorted(guess_genres(Path(folder.name) / rel))],
                 )
+                conn.execute("DELETE FROM sound_categories WHERE sound_id = ? AND origin = 'nom'", (sid,))
+                conn.executemany(
+                    "INSERT OR REPLACE INTO sound_categories(sound_id, category, confidence, origin) VALUES (?, ?, 1.0, 'nom')",
+                    [(sid, c) for c in categories],
+                )
                 if analysis:
+                    traits = [(sid, t, round(v, 2), c) for t, (v, c) in analysis.traits.items()]
+                    conn.execute("DELETE FROM sound_trait_sources WHERE sound_id = ? AND origin = 'dsp'", (sid,))
+                    conn.executemany(
+                        "INSERT INTO sound_trait_sources(sound_id, trait, origin, value, confidence) VALUES (?, ?, 'dsp', ?, ?)",
+                        traits,
+                    )
                     conn.execute("DELETE FROM sound_traits WHERE sound_id = ?", (sid,))
                     conn.executemany(
-                        "INSERT INTO sound_traits(sound_id, trait, value, confidence) VALUES (?, ?, ?, ?)",
-                        [(sid, t, round(v, 2), c) for t, (v, c) in analysis.traits.items()],
+                        "INSERT INTO sound_traits(sound_id, trait, value, confidence) VALUES (?, ?, ?, ?)", traits
                     )
         except Exception as exc:  # noqa: BLE001 — un fichier illisible ne bloque pas l'import
             log.warning("Import impossible pour %s : %s", path, exc)

@@ -8,9 +8,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QFile, QObject, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QKeySequence
 from PySide6.QtWidgets import (
+    QApplication,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -33,21 +34,24 @@ from PySide6.QtWidgets import (
 
 from sonotheque import APP_NAME, updater
 from sonotheque.audio.player import Player, PlayerUnavailable
-from sonotheque.library import db, packs
+from sonotheque.library import curation, db, packs
 from sonotheque.library.favorites import CollectionError, Collections, Favorites
 from sonotheque.library.importer import import_folder
-from sonotheque.search.criteria import SOUND_TYPES
+from sonotheque.search.categories import CATEGORY_TREE, expand, with_parents
 from sonotheque.search.engine import load_profiles
 from sonotheque.search.saved import SavedSearches, SavedSearchError
-from sonotheque.search.scoring import rank
+from sonotheque.search.scoring import SoundProfile, rank, sound_categories
+from sonotheque.ui.ai import AnalysisController, ai_enabled, set_ai_enabled
 from sonotheque.ui.banks import BanksController, BanksDialog
 from sonotheque.ui.builder import SearchBuilder
 from sonotheque.ui.flow import FlowLayout
+from sonotheque.ui.keyboard import KeyboardPanel, KeyFilter
 from sonotheque.ui.results import ResultRow, ResultsModel, ResultsView
 from sonotheque.ui.theme import GOLD
 
 # Éléments de la colonne de gauche : (genre, valeur)
-NAV_ALL, NAV_FAV, NAV_COLLECTION, NAV_TYPE = "all", "fav", "collection", "type"
+NAV_ALL, NAV_FAV, NAV_COLLECTION, NAV_TYPE, NAV_REMOVED = "all", "fav", "collection", "type", "removed"
+ORIGIN_LABELS = {"nom": "d'après le nom", "ia": "IA", "utilisateur": "choisi par toi"}
 
 
 class ImportWorker(QObject):
@@ -71,7 +75,7 @@ class ImportWorker(QObject):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, db_path: Path | None = None, auto_banks: bool | None = None) -> None:
+    def __init__(self, db_path: Path | None = None, auto_banks: bool | None = None, auto_ai: bool | None = None) -> None:
         super().__init__()
         self.db_path = db_path or db.default_path()
         self.conn: sqlite3.Connection = db.connect(self.db_path)
@@ -79,7 +83,7 @@ class MainWindow(QMainWindow):
         self.collections = Collections(self.conn)
         self.saved = SavedSearches(self.conn)
         self.player = Player()
-        self.profiles = load_profiles(self.conn)
+        self._load_profiles()
         self.paths = self._paths()
         self.nav = (NAV_ALL, None)
         self.current_saved_id: int | None = None
@@ -110,6 +114,14 @@ class MainWindow(QMainWindow):
         self._debounce.timeout.connect(self.run_search)
         self.builder.changed.connect(self._debounce.start)
 
+        # Clavier PC (A = Do, Z = Ré…) : le son sélectionné devient l'instrument.
+        self.key_filter = KeyFilter(self.keys)
+        QApplication.instance().installEventFilter(self.key_filter)
+        self.keys.message.connect(lambda m: self.statusBar().showMessage(m, 6000))
+        self.keys.toggle.toggled.connect(lambda on: on and self._load_instrument())
+        self._instrument_timer = QTimer(self, singleShot=True, interval=150)
+        self._instrument_timer.timeout.connect(self._load_instrument)
+
         self.refresh_sidebar()
         self.run_search()
 
@@ -118,6 +130,12 @@ class MainWindow(QMainWindow):
         self.restart_button.setVisible(False)
         self.restart_button.clicked.connect(updater.restart_to_apply)
         self.statusBar().addPermanentWidget(self.restart_button)
+        self.undo_btn = QPushButton()
+        self.undo_btn.hide()
+        self.undo_btn.clicked.connect(self._undo_remove)
+        self.statusBar().addWidget(self.undo_btn)
+        self._undo_timer = QTimer(self, singleShot=True, interval=10_000)
+        self._undo_timer.timeout.connect(self.undo_btn.hide)
         self._manual = False
         self.updates = updater.UpdateController(self)
         self.updates.result.connect(self._on_update_result)
@@ -139,6 +157,24 @@ class MainWindow(QMainWindow):
             auto_banks = db_path is None and packs.auto_enabled()
         if auto_banks:
             QTimer.singleShot(1500, self.banks.start)
+
+        # Analyse IA : reconnaît le type de chaque son (Kick, 808, Pad…) en arrière-plan.
+        self.ai_label = QLabel(objectName="muted")
+        self.ai_bar = QProgressBar(maximum=1000, textVisible=False)
+        self.ai_bar.setFixedWidth(140)
+        self.ai_label.hide()
+        self.ai_bar.hide()
+        self.statusBar().addPermanentWidget(self.ai_label)
+        self.statusBar().addPermanentWidget(self.ai_bar)
+        self.ai = AnalysisController(self.db_path, self)
+        self.ai.progress.connect(self._on_ai_progress)
+        self.ai.finished.connect(self._on_ai_finished)
+        self.auto_ai = (db_path is None) if auto_ai is None else auto_ai
+        self.ai_action.blockSignals(True)
+        self.ai_action.setChecked(ai_enabled())
+        self.ai_action.blockSignals(False)
+        if self.auto_ai and ai_enabled():
+            QTimer.singleShot(4000, self.ai.start)
 
     # ------------------------------------------------------------------ construction
     def _build_header(self) -> QWidget:
@@ -200,7 +236,8 @@ class MainWindow(QMainWindow):
         self.table = ResultsView(self.model)
         self.table.play_requested.connect(self.play)
         self.table.favorite_clicked.connect(self.toggle_favorite)
-        self.table.selectionModel().currentRowChanged.connect(lambda cur, _prev: self.show_inspector(cur))
+        self.table.remove_clicked.connect(self._remove_clicked)
+        self.table.selectionModel().currentRowChanged.connect(self._on_current_changed)
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._results_menu)
         v.addWidget(self.table, 1)
@@ -271,7 +308,16 @@ class MainWindow(QMainWindow):
         h.addStretch(1)
         for w in (self.progress_label, self.progress, self.cancel_import_btn):
             h.addWidget(w)
-        return bar
+        outer = QFrame(objectName="playerBar")
+        v = QVBoxLayout(outer)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(0)
+        bar.setObjectName("")
+        v.addWidget(bar)
+        self.keys = KeyboardPanel()
+        self.keys.layout().setContentsMargins(12, 0, 12, 8)
+        v.addWidget(self.keys)
+        return outer
 
     def _build_menus(self) -> None:
         file_menu = self.menuBar().addMenu("&Fichier")
@@ -279,6 +325,13 @@ class MainWindow(QMainWindow):
         file_menu.addAction("Banques de sons…", self.show_banks)
         file_menu.addSeparator()
         file_menu.addAction("Quitter", self.close)
+        tools = self.menuBar().addMenu("&Outils")
+        self.ai_action = tools.addAction("Reconnaissance automatique des sons (IA)")
+        self.ai_action.setCheckable(True)
+        self.ai_action.toggled.connect(self._toggle_ai)
+        tools.addAction("Relancer l'analyse IA maintenant", self._run_ai_now)
+        tools.addSeparator()
+        tools.addAction("Voir les sons retirés", lambda: self._go((NAV_REMOVED, None)))
         help_menu = self.menuBar().addMenu("&Aide")
         self.check_action = help_menu.addAction("Rechercher des mises à jour", self._manual_check)
         help_menu.addAction(f"À propos de {APP_NAME}", self._about)
@@ -293,8 +346,17 @@ class MainWindow(QMainWindow):
         rows = self.conn.execute("SELECT id, path, sound_type, duration_s, source, license FROM sounds")
         return {r[0]: (r[1], r[2], r[3], r[4], r[5]) for r in rows}
 
+    def _load_profiles(self) -> None:
+        self.profiles: list[SoundProfile] = load_profiles(self.conn)
+        self.removed_profiles: list[SoundProfile] = load_profiles(self.conn, removed=True)
+        self._index_profiles()
+
+    def _index_profiles(self) -> None:
+        self.by_id = {p.id: p for p in self.profiles}
+        self.by_id.update({p.id: p for p in self.removed_profiles})
+
     def reload_library(self) -> None:
-        self.profiles = load_profiles(self.conn)
+        self._load_profiles()
         self.paths = self._paths()
         self.refresh_sidebar()
         self.run_search()
@@ -326,13 +388,25 @@ class MainWindow(QMainWindow):
         item(lib, "Tous les sons", len(self.profiles), NAV_ALL)
         counts: dict[str | None, int] = {}
         for p in self.profiles:
-            counts[p.sound_type] = counts.get(p.sound_type, 0) + 1
-        for t in SOUND_TYPES:
-            if counts.get(t):
-                item(lib, t, counts[t], NAV_TYPE, t)
+            cats = with_parents(sound_categories(p)) or {None}
+            for c in cats:
+                counts[c] = counts.get(c, 0) + 1
+        for parent, children in CATEGORY_TREE.items():
+            if not counts.get(parent):
+                continue
+            node = item(lib, parent, counts[parent], NAV_TYPE, parent)
+            for child in children:
+                if counts.get(child):
+                    item(node, child, counts[child], NAV_TYPE, child)
+            node.setExpanded(self.nav[0] == NAV_TYPE and self.nav[1] in (parent, *children))
         if counts.get(None):
             item(lib, "Non classés", counts[None], NAV_TYPE, None)
-        self.tree.expandAll()
+        removed = item(lib, "Sons retirés", len(self.removed_profiles), NAV_REMOVED)
+        removed.setForeground(0, QColor("#9ba5ab"))
+        removed.setToolTip(0, "Sons que tu as retirés : clic droit ou ↺ pour les restaurer")
+        for i in range(self.tree.topLevelItemCount()):
+            self.tree.topLevelItem(i).setExpanded(True)
+        lib.setExpanded(True)
         # Resélectionne l'entrée courante
         it = self._find_nav_item(self.nav)
         if it is not None:
@@ -354,7 +428,15 @@ class MainWindow(QMainWindow):
             return
         if key is None:
             return
-        self.nav = (key, value)
+        self._go((key, value))
+
+    def _go(self, nav) -> None:
+        self.nav = nav
+        it = self._find_nav_item(nav)
+        if it is not None:
+            self.tree.setCurrentItem(it)
+            if it.childCount():
+                it.setExpanded(True)
         self.run_search()
 
     def _scope_ids(self) -> list[int] | None:
@@ -373,6 +455,8 @@ class MainWindow(QMainWindow):
             return next((c.name for c in self.collections.list() if c.id == value), "Collection")
         if key == NAV_TYPE:
             return value or "Non classés"
+        if key == NAV_REMOVED:
+            return "Sons retirés"
         return "Tous les sons"
 
     # ------------------------------------------------------------------ recherche
@@ -380,13 +464,17 @@ class MainWindow(QMainWindow):
         c = self.builder.criteria
         c.text = self.query.text()
         scope = self._scope_ids()
-        profiles = self.profiles
+        key, value = self.nav
+        profiles = self.removed_profiles if key == NAV_REMOVED else self.profiles
         if scope is not None:
             wanted = set(scope)
             profiles = [p for p in profiles if p.id in wanted]
-        key, value = self.nav
         if key == NAV_TYPE:
-            profiles = [p for p in profiles if p.sound_type == value]
+            if value is None:
+                profiles = [p for p in profiles if not sound_categories(p)]
+            else:
+                cats = expand({value})
+                profiles = [p for p in profiles if sound_categories(p) & cats]
         results = rank(profiles, c, limit=1000)
         if scope is not None and c.is_empty():  # favoris / collection : ordre d'ajout
             order = {sid: i for i, sid in enumerate(scope)}
@@ -395,17 +483,18 @@ class MainWindow(QMainWindow):
         names = {p.id: p.name for p in profiles}
         rows = []
         for r in results:
-            path, stype, dur, _src, _lic = self.paths[r.sound_id]
+            path, _stype, dur, _src, _lic = self.paths[r.sound_id]
+            stype = _display_type(self.by_id[r.sound_id], value if key == NAV_TYPE else None)
             why = ""
             if r.matched:
                 why = "Correspond : " + ", ".join(r.matched[:4])
             if r.unknown:
                 why += ("\n" if why else "") + "Inconnu pour ce son : " + ", ".join(r.unknown[:4])
             rows.append(ResultRow(r.sound_id, names[r.sound_id], path, stype, dur, r.percent, r.label, why, r.sound_id in favs))
-        self.model.set_rows(rows, show_score=not c.is_empty())
+        self.model.set_rows(rows, show_score=not c.is_empty(), removed_view=key == NAV_REMOVED)
         self.last_results = {r.sound_id: r for r in results}
         self._refresh_active_bar()
-        total = len(self.profiles)
+        total = len(self.profiles) + len(self.removed_profiles)
         self.empty_hint.setVisible(total == 0)
         self.table.setVisible(total > 0)
         info = f"{len(rows)} résultat{'s' if len(rows) > 1 else ''} · {self._scope_label()}"
@@ -556,6 +645,12 @@ class MainWindow(QMainWindow):
         if self.nav[0] == NAV_COLLECTION:
             m.addAction("Retirer de cette collection" + suffix, lambda: self._remove_from_collection(ids))
         m.addSeparator()
+        if self.nav[0] == NAV_REMOVED:
+            m.addAction("↺  Restaurer dans la bibliothèque" + suffix, lambda: self.restore_sounds(ids))
+        else:
+            m.addAction("✕  Retirer de la bibliothèque" + suffix, lambda: self.remove_sounds(ids))
+        m.addAction("Supprimer le fichier (Corbeille)…" + suffix, lambda: self.trash_sounds(ids))
+        m.addSeparator()
         m.addAction("Ouvrir le dossier", self.open_folder)
         m.exec(self.table.viewport().mapToGlobal(pos))
 
@@ -577,6 +672,8 @@ class MainWindow(QMainWindow):
             m.addAction("Supprimer la collection", lambda: self._delete_collection(value, it.text(0)))
         elif key == NAV_FAV:
             m.addAction("Vider les favoris…", self._clear_favorites)
+        elif key == NAV_REMOVED and self.removed_profiles:
+            m.addAction("Tout restaurer", lambda: self.restore_sounds([p.id for p in self.removed_profiles]))
         else:
             return
         m.exec(self.tree.viewport().mapToGlobal(pos))
@@ -622,16 +719,17 @@ class MainWindow(QMainWindow):
             self._set_inspector_enabled(False)
             return
         self._set_inspector_enabled(True)
-        profile = next(p for p in self.profiles if p.id == row.sound_id)
-        path, stype, dur, src, lic = self.paths[row.sound_id]
-        meta = [stype or "Type inconnu"]
+        profile = self.by_id[row.sound_id]
+        path, _stype, dur, src, lic = self.paths[row.sound_id]
+        meta = []
         if dur is not None:
             meta.append(f"{dur:.2f} s")
         for v in (profile.bpm and f"{profile.bpm:g} BPM", profile.evolution, profile.freq_band, profile.audio_format and profile.audio_format.upper()):
             if v:
                 meta.append(v)
         self.insp_title.setText(row.name)
-        self.insp_meta.setText(" · ".join(meta))
+        cats = self._categories_text(row.sound_id)
+        self.insp_meta.setText(("Catégories : " + cats + "\n" if cats else "Catégorie inconnue\n") + " · ".join(meta))
         if profile.traits:
             lines = []
             for trait, (value, conf) in sorted(profile.traits.items()):
@@ -647,6 +745,21 @@ class MainWindow(QMainWindow):
         self.insp_collections.setText("Collections : " + (", ".join(cols) if cols else "aucune"))
         fav = self.favorites.contains(row.sound_id)
         self.insp_fav.setText("★ Retirer des favoris" if fav else "☆ Ajouter aux favoris")
+
+    def _categories_text(self, sound_id: int) -> str:
+        rows = self.conn.execute(
+            "SELECT category, origin, confidence FROM sound_categories WHERE sound_id = ? ORDER BY confidence DESC", (sound_id,)
+        ).fetchall()
+        parts, seen = [], set()
+        for cat, origin, conf in rows:
+            if cat in seen:
+                continue
+            seen.add(cat)
+            label = ORIGIN_LABELS.get(origin, origin)
+            if origin == "ia":
+                label += f" {conf * 100:.0f} %"
+            parts.append(f"{cat} ({label})")
+        return ", ".join(parts)
 
     def open_folder(self) -> None:
         row = self._current_row()
@@ -693,6 +806,124 @@ class MainWindow(QMainWindow):
         if row is not None:
             self.play(row)
 
+    # ------------------------------------------------------------------ clavier
+    def _on_current_changed(self, current, _previous) -> None:
+        self.show_inspector(current)
+        if self.keys.toggle.isChecked():
+            self._instrument_timer.start()
+
+    def _load_instrument(self) -> None:
+        row = self._current_row()
+        if row is not None and row.path != getattr(self, "_instrument_path", None):
+            self._instrument_path = row.path
+            self.keys.load_sound(row.path, row.name)
+
+    # ------------------------------------------------------------------ retirer des sons
+    def _remove_clicked(self, row: ResultRow) -> None:
+        ids = [r.sound_id for r in self.table.selected_rows()]
+        if row.sound_id not in ids:
+            ids = [row.sound_id]
+        if self.nav[0] == NAV_REMOVED:
+            self.restore_sounds(ids)
+        else:
+            self.remove_sounds(ids)
+
+    def _move(self, ids: list[int], removed: bool) -> None:
+        wanted = set(ids)
+        src, dst = (self.profiles, self.removed_profiles) if removed else (self.removed_profiles, self.profiles)
+        moved = [p for p in src if p.id in wanted]
+        src[:] = [p for p in src if p.id not in wanted]
+        dst[:0] = moved
+        self._index_profiles()
+        current = self.table.currentIndex().row()
+        self.refresh_sidebar()
+        self.run_search()
+        if self.model.rows:  # garde la sélection au même endroit pour enchaîner les tris
+            self.table.selectRow(min(max(current, 0), len(self.model.rows) - 1))
+
+    def remove_sounds(self, ids: list[int]) -> None:
+        if not ids:
+            return
+        curation.remove_sounds(self.conn, ids)
+        self._move(ids, removed=True)
+        self._last_removed = list(ids)
+        n = len(ids)
+        self.undo_btn.setText(f"Annuler ({n} son{'s' if n > 1 else ''} retiré{'s' if n > 1 else ''})")
+        self.undo_btn.show()
+        self._undo_timer.start()
+
+    def restore_sounds(self, ids: list[int]) -> None:
+        if not ids:
+            return
+        curation.restore_sounds(self.conn, ids)
+        self._move(ids, removed=False)
+        self.statusBar().showMessage(f"{len(ids)} son(s) restauré(s) dans la bibliothèque.", 6000)
+
+    def _undo_remove(self) -> None:
+        self.undo_btn.hide()
+        self.restore_sounds(getattr(self, "_last_removed", []))
+        self._last_removed = []
+
+    def trash_sounds(self, ids: list[int]) -> None:
+        if not ids:
+            return
+        n = len(ids)
+        msg = (
+            f"Envoyer {'ces ' + str(n) + ' fichiers' if n > 1 else 'ce fichier'} à la Corbeille de Windows ?\n"
+            "Ils disparaîtront de la bibliothèque. Tu pourras encore les récupérer depuis la Corbeille."
+        )
+        if QMessageBox.question(self, "Supprimer", msg) != QMessageBox.StandardButton.Yes:
+            return
+        self.stop()
+        done, failed = [], []
+        for sid in ids:
+            path = self.paths.get(sid, (None,))[0]
+            if path and (not Path(path).exists() or QFile.moveToTrash(path)[0]):
+                done.append(sid)
+            else:
+                failed.append(path)
+        curation.forget_sounds(self.conn, done)
+        self.reload_library()
+        text = f"{len(done)} fichier(s) envoyé(s) à la Corbeille."
+        if failed:
+            text += f" {len(failed)} n'ont pas pu être supprimés (fichier en cours d'utilisation ou protégé)."
+        self.statusBar().showMessage(text, 10000)
+
+    # ------------------------------------------------------------------ analyse IA
+    def _toggle_ai(self, on: bool) -> None:
+        set_ai_enabled(on)
+        if on and self.auto_ai:
+            self.ai.start()
+        elif not on and self.ai.busy:
+            self.ai.shutdown()
+
+    def _run_ai_now(self) -> None:
+        if not self.profiles:
+            self.statusBar().showMessage("La bibliothèque est vide : rien à analyser.", 6000)
+            return
+        self.ai.start()
+
+    def _start_ai_if_enabled(self) -> None:
+        if self.auto_ai and ai_enabled():
+            self.ai.start()
+
+    def _on_ai_progress(self, text: str, fraction: float) -> None:
+        self.ai_label.setText(text)
+        self.ai_bar.setValue(int(fraction * 1000))
+        self.ai_label.show()
+        self.ai_bar.show()
+
+    def _on_ai_finished(self, result) -> None:
+        count, error = result
+        self.ai_label.hide()
+        self.ai_bar.hide()
+        if error:
+            self.statusBar().showMessage(f"Analyse IA interrompue : {error}. Nouvel essai au prochain démarrage.", 15000)
+            return
+        if count:
+            self.statusBar().showMessage(f"Analyse IA terminée : {count} sons reconnus et classés.", 10000)
+            self.reload_library()
+
     # ------------------------------------------------------------------ import
     def choose_import_folder(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, "Choisir un dossier de sons")
@@ -731,6 +962,7 @@ class MainWindow(QMainWindow):
             msg += f", {report.failed} illisibles"
         self.statusBar().showMessage(msg + ".", 10000)
         self.reload_library()
+        self._start_ai_if_enabled()
 
     # ------------------------------------------------------------------ banques de sons
     def show_banks(self) -> None:
@@ -749,6 +981,7 @@ class MainWindow(QMainWindow):
     def _on_banks_finished(self, errors) -> None:
         self.banks_label.hide()
         self.banks_bar.hide()
+        self._start_ai_if_enabled()
         if errors:
             names = ", ".join(name for name, _ in errors[:3]) + ("…" if len(errors) > 3 else "")
             self.statusBar().showMessage(
@@ -785,7 +1018,26 @@ class MainWindow(QMainWindow):
             self._import_thread.quit()
             self._import_thread.wait(10_000)
         self.player.stop()
+        QApplication.instance().removeEventFilter(self.key_filter)
+        self.keys.shutdown()
+        self.ai.shutdown()
         self.banks.shutdown()
         self.updates.shutdown()
         self.conn.close()
         super().closeEvent(event)
+
+
+def _display_type(profile: SoundProfile, nav_category: str | None) -> str | None:
+    """Catégorie affichée dans la colonne « Type » : la plus précise (sous-catégorie)."""
+    cats = sound_categories(profile)
+    if not cats:
+        return None
+    if nav_category and nav_category in cats:
+        precise = [c for c in cats if c in CATEGORY_TREE.get(nav_category, ())]
+        if precise:
+            return max(precise, key=lambda c: profile.categories.get(c, 1.0))
+    children = [c for c in cats if c not in CATEGORY_TREE]
+    pool = children or list(cats)
+    if profile.sound_type in pool:
+        return profile.sound_type
+    return max(pool, key=lambda c: profile.categories.get(c, 1.0))

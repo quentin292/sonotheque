@@ -26,13 +26,14 @@ from sonotheque.search.criteria import (
     EVOLUTIONS,
     GENRES,
     MOODS,
-    SOUND_TYPES,
+    TOP_TYPES,
     TRAITS,
     USAGES,
     TECH_LABELS,
     SearchCriteria,
     TechnicalFilters,
 )
+from sonotheque.search.categories import CATEGORY_TREE, PARENT
 from sonotheque.ui.flow import FlowLayout
 
 ANY = "Indifférent"
@@ -181,9 +182,31 @@ class SearchBuilder(QScrollArea):
         lay.setContentsMargins(14, 6, 14, 14)
         lay.setSpacing(2)
 
-        self.types = ChipGroup(SOUND_TYPES)
+        self.types = ChipGroup(TOP_TYPES)
         self.types.toggled.connect(lambda lab, on: self._toggle(self.criteria.toggle_type, lab))
         lay.addWidget(Section("Type de son", self.types))
+        # Sous-catégories : affichées pour chaque type choisi qui en a (ex. Percussions -> Kicks, Snares…)
+        subs = QWidget()
+        sv = QVBoxLayout(subs)
+        sv.setContentsMargins(0, 0, 0, 0)
+        self.subtypes: dict[str, ChipGroup] = {}
+        self.subtype_labels: dict[str, QLabel] = {}
+        for parent, children in CATEGORY_TREE.items():
+            if not children:
+                continue
+            label = QLabel(f"{parent} :")
+            label.setObjectName("muted")
+            group = ChipGroup(children)
+            group.toggled.connect(lambda lab, on: self._toggle(self.criteria.toggle_type, lab))
+            sv.addWidget(label)
+            sv.addWidget(group)
+            label.hide()
+            group.hide()
+            self.subtypes[parent] = group
+            self.subtype_labels[parent] = label
+        self.sub_section = Section("Précise le type", subs)
+        self.sub_section.hide()
+        lay.addWidget(self.sub_section)
 
         # Critères propres aux FX, visibles dès qu'un type FX est choisi.
         fx = QWidget()
@@ -285,7 +308,18 @@ class SearchBuilder(QScrollArea):
         )
         self.changed.emit()
 
+    def _refresh_subtypes(self) -> None:
+        chosen = self.criteria.types
+        any_visible = False
+        for parent, group in self.subtypes.items():
+            show = parent in chosen or any(PARENT.get(c) == parent for c in chosen)
+            group.setVisible(show)
+            self.subtype_labels[parent].setVisible(show)
+            any_visible |= show
+        self.sub_section.setVisible(any_visible)
+
     def _refresh_fx(self) -> None:
+        self._refresh_subtypes()
         was = self.fx_section.isVisible()
         self.fx_section.setVisible(self.criteria.is_fx)
         if self.criteria.is_fx and not was:
@@ -298,6 +332,9 @@ class SearchBuilder(QScrollArea):
     def set_criteria(self, criteria: SearchCriteria) -> None:
         self.criteria = criteria
         self.types.set_selected(criteria.types)
+        for group in self.subtypes.values():
+            group.set_selected(criteria.types)
+        self._refresh_subtypes()
         self.moods.set_selected(criteria.moods)
         self.genres.set_selected(criteria.genres)
         for trait, w in self.sliders.items():

@@ -19,7 +19,8 @@ from __future__ import annotations
 import unicodedata
 from dataclasses import dataclass, field
 
-from sonotheque.search.criteria import FX_TYPES, SearchCriteria
+from sonotheque.search.categories import narrow
+from sonotheque.search.criteria import SearchCriteria
 
 # Poids relatifs des familles de critères.
 W_SLIDER = 1.0
@@ -57,6 +58,7 @@ class SoundProfile:
     id: int
     name: str
     sound_type: str | None = None
+    categories: dict[str, float] = field(default_factory=dict)  # catégorie -> confiance (1 = d'après le nom)
     traits: dict[str, tuple[float, float]] = field(default_factory=dict)  # trait -> (valeur, confiance)
     moods: dict[str, float] = field(default_factory=dict)  # étiquette -> poids
     genres: dict[str, float] = field(default_factory=dict)
@@ -113,13 +115,18 @@ def slider_match(target: float, value: float, confidence: float) -> float:
     return max(0.0, 1.0 - gap / 9.0) ** 1.5
 
 
+def sound_categories(sound: SoundProfile) -> set[str]:
+    cats = set(sound.categories)
+    if sound.sound_type:
+        cats.add(sound.sound_type)
+    return cats
+
+
 def passes_filters(sound: SoundProfile, criteria: SearchCriteria) -> bool:
     """Conditions strictes. Une information inconnue laisse passer le son."""
-    if criteria.types and sound.sound_type is not None:
-        wanted = set(criteria.types)
-        if "FX" in wanted:
-            wanted |= FX_TYPES
-        if sound.sound_type not in wanted:
+    if criteria.types:
+        known = sound_categories(sound)
+        if known and not (known & narrow(criteria.types)):
             return False
 
     t = criteria.technical
@@ -205,7 +212,9 @@ def score(sound: SoundProfile, criteria: SearchCriteria) -> ScoreResult | None:
     # Type de son (déjà filtré ; inconnu = neutre)
     if criteria.types:
         label = " / ".join(sorted(criteria.types))
-        add(label, None if sound.sound_type is None else 1.0, W_TYPE)
+        wanted = narrow(criteria.types)
+        matches = [sound.categories.get(c, 1.0 if c == sound.sound_type else 0.0) for c in sound_categories(sound) & wanted]
+        add(label, max(matches) if matches else None, W_TYPE)
 
     # Texte libre : part des mots trouvés
     words = [w for w in _norm(criteria.text).split() if len(w) > 2]

@@ -10,6 +10,8 @@ QMainWindow::separator {{ background: #252b30; width: 1px; }}
 QFrame#header, QFrame#playerBar {{ background: #161a1d; border: 0; }}
 QFrame#header {{ border-bottom: 1px solid #252b30; }}
 QFrame#playerBar {{ border-top: 1px solid #252b30; }}
+QFrame#playerBar QLabel, QFrame#playerBar QSlider, QWidget#keysPanel {{ background: transparent; }}
+QPushButton#small {{ padding: 3px 0; }}
 QFrame#activeBar {{ background: #13171a; border-bottom: 1px solid #252b30; }}
 QLabel#brand {{ font-weight: 600; padding: 0 8px; }}
 QLabel#muted, QLabel#sectionTitle {{ color: #9ba5ab; }}

@@ -55,7 +55,18 @@ jobs:
           --paths src
           --collect-all velopack
           --add-data "src/sonotheque/library/banques.json:sonotheque/library"
+          --add-data "src/sonotheque/analysis/prompts.npz:sonotheque/analysis"
+          --hidden-import onnxruntime
+          --hidden-import soxr
           packaging/launcher.py
+
+      - name: Vérifier le moteur IA dans le paquet
+        shell: pwsh
+        run: |
+          $dll = Get-ChildItem -Recurse "dist/$env:PACK_ID" -Filter "onnxruntime*.dll" | Select-Object -First 1
+          $npz = Get-ChildItem -Recurse "dist/$env:PACK_ID" -Filter "prompts.npz" | Select-Object -First 1
+          if (-not $dll -or -not $npz) { Write-Error "onnxruntime ou prompts.npz absent du paquet"; exit 1 }
+          Write-Host "OK : $($dll.FullName) / $($npz.FullName)"
 
       - uses: actions/setup-dotnet@v5
         with:

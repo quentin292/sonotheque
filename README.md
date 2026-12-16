@@ -19,9 +19,9 @@ Tes données (bibliothèque, favoris, réglages) sont stockées dans `%LOCALAPPD
 | 1. Recherche et faisabilité | Terminée : [docs/01-recherche-faisabilite.md](docs/01-recherche-faisabilite.md) |
 | 2. Trois concepts d'interface | Concept C « Atelier » choisi, constructeur de recherche à droite |
 | 3. Architecture | [docs/03-architecture.md](docs/03-architecture.md) |
-| 4. Développement par modules | Version 0.2 : import de dossiers, première analyse audio, recherche par critères, favoris, collections, recherches enregistrées, pré-écoute. Ensuite : banques de sons intégrées (29 banques, environ 14 Go) |
+| 4. Développement par modules | Version 0.2 : import de dossiers, première analyse audio, recherche par critères, favoris, collections, recherches enregistrées, pré-écoute. Version 0.3 : banques de sons intégrées. Version 0.4 : reconnaissance automatique des sons (IA), 15 familles et 50 sous-catégories, clavier PC, retrait des sons |
 
-## Utilisation (version 0.2)
+## Utilisation (version 0.4)
 
 1. **Ajouter un dossier…** : importe tes sons (WAV, AIFF, FLAC, OGG, MP3). Le type (riser, basse, impact…), le genre et le tempo sont déduits du nom et des dossiers ; une première analyse audio estime la brillance, l'énergie, la puissance, l'agressivité et l'évolution (montée, descente, impact).
 2. **Construire ma recherche** (à droite) : types de son, ambiances, curseurs de 1 à 10 (chacun « Neutre » tant que tu ne l'actives pas), genres, filtres techniques. Choisir un type FX fait apparaître les critères propres aux FX. Les résultats se mettent à jour à chaque clic.
@@ -29,6 +29,9 @@ Tes données (bibliothèque, favoris, réglages) sont stockées dans `%LOCALAPPD
 4. **Enregistrer cette recherche** / **Mes recherches** : charger, remplacer, renommer, supprimer.
 5. **Favoris** : étoile sur chaque résultat ; clic droit pour plusieurs sons à la fois. **Collections** : « ＋ » dans la colonne de gauche, clic droit sur un résultat pour l'y ajouter. Un son peut être dans plusieurs collections.
 6. **Écouter** : clic sur ▶, double-clic ou barre d'espace. **Glisser** un résultat vers FL Studio pour l'utiliser.
+7. **Catégories** : 15 familles (Basses, Percussions, FX…) et 50 sous-catégories (808, Sub-basses, Kicks, Hi-hats, Risers…). Un son peut appartenir à plusieurs catégories. Elles viennent d'abord du nom du fichier et du dossier, puis de la **reconnaissance automatique** (modèle d'IA CLAP de LAION, licence BSD, environ 110 Mo téléchargés une seule fois, analyse en arrière-plan). L'inspecteur indique l'origine de chaque catégorie et le taux de confiance de l'IA. Désactivable dans Outils.
+8. **Clavier PC** (en bas) : active « ⌨ Clavier PC » et le son sélectionné devient un instrument. Comme dans FL Studio : A Z E R T Y U = Do Ré Mi Fa Sol La Si, É " ( - È = dièses, W X C V B N = octave du dessous, Page précédente / suivante = changer d'octave. La note d'origine du son est détectée pour qu'il joue juste.
+9. **Retirer un son** : la croix ✕ au bout de chaque ligne (ou clic droit) le retire de la bibliothèque. Il reste dans « Sons retirés » d'où ↺ le restaure, et il n'est pas réimporté. « Supprimer le fichier » l'envoie à la Corbeille de Windows.
 
 ## Banques de sons intégrées
 

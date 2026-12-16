@@ -14,8 +14,8 @@ from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QStyledItemDelegat
 
 from sonotheque.ui.theme import ACCENT, GOLD
 
-COL_PLAY, COL_NAME, COL_TYPE, COL_DUR, COL_SCORE, COL_FAV = range(6)
-HEADERS = ["", "Nom", "Type", "Durée", "Pertinence", ""]
+COL_PLAY, COL_NAME, COL_TYPE, COL_DUR, COL_SCORE, COL_FAV, COL_REMOVE = range(7)
+HEADERS = ["", "Nom", "Type", "Durée", "Pertinence", "", ""]
 
 
 @dataclass
@@ -37,11 +37,13 @@ class ResultsModel(QAbstractTableModel):
         self.rows: list[ResultRow] = []
         self.show_score = True
         self.playing_id: int | None = None
+        self.removed_view = False  # liste « Sons retirés » : la croix devient « Restaurer »
 
-    def set_rows(self, rows: list[ResultRow], show_score: bool = True) -> None:
+    def set_rows(self, rows: list[ResultRow], show_score: bool = True, removed_view: bool = False) -> None:
         self.beginResetModel()
         self.rows = rows
         self.show_score = show_score
+        self.removed_view = removed_view
         self.endResetModel()
 
     def set_favorite(self, sound_ids: set[int], on: bool) -> None:
@@ -83,11 +85,15 @@ class ResultsModel(QAbstractTableModel):
                 return f"{r.percent} %" if self.show_score else ""
             if col == COL_FAV:
                 return "★" if r.favorite else "☆"
+            if col == COL_REMOVE:
+                return "↺" if self.removed_view else "✕"
         if role == Qt.ItemDataRole.ToolTipRole:
             if col == COL_SCORE and self.show_score:
                 return f"{r.label}\n{r.why}" if r.why else r.label
             if col == COL_FAV:
                 return "Retirer des favoris" if r.favorite else "Ajouter aux favoris"
+            if col == COL_REMOVE:
+                return "Restaurer dans la bibliothèque" if self.removed_view else "Retirer ce son (il ne me plaît pas)"
             if col == COL_PLAY:
                 return "Écouter"
             if col == COL_NAME:
@@ -95,11 +101,13 @@ class ResultsModel(QAbstractTableModel):
         if role == Qt.ItemDataRole.ForegroundRole:
             if col == COL_FAV:
                 return QColor(GOLD if r.favorite else "#7d878d")
+            if col == COL_REMOVE:
+                return QColor(ACCENT if self.removed_view else "#6b747a")
             if col in (COL_TYPE, COL_DUR):
                 return QColor("#b7c0c5")
             if col == COL_PLAY and r.sound_id == self.playing_id:
                 return QColor(ACCENT)
-        if role == Qt.ItemDataRole.TextAlignmentRole and col in (COL_PLAY, COL_FAV):
+        if role == Qt.ItemDataRole.TextAlignmentRole and col in (COL_PLAY, COL_FAV, COL_REMOVE):
             return Qt.AlignmentFlag.AlignCenter
         if role == Qt.ItemDataRole.UserRole:
             return r
@@ -140,6 +148,7 @@ class ScoreDelegate(QStyledItemDelegate):
 class ResultsView(QTableView):
     play_requested = Signal(object)  # ResultRow
     favorite_clicked = Signal(object)  # ResultRow
+    remove_clicked = Signal(object)  # ResultRow
 
     def __init__(self, model: ResultsModel) -> None:
         super().__init__()
@@ -156,7 +165,7 @@ class ResultsView(QTableView):
         self.setItemDelegateForColumn(COL_SCORE, ScoreDelegate(self))
         h = self.horizontalHeader()
         h.setSectionResizeMode(COL_NAME, QHeaderView.ResizeMode.Stretch)
-        for col, width in ((COL_PLAY, 34), (COL_TYPE, 130), (COL_DUR, 70), (COL_SCORE, 140), (COL_FAV, 34)):
+        for col, width in ((COL_PLAY, 34), (COL_TYPE, 130), (COL_DUR, 70), (COL_SCORE, 140), (COL_FAV, 34), (COL_REMOVE, 34)):
             h.setSectionResizeMode(col, QHeaderView.ResizeMode.Fixed)
             self.setColumnWidth(col, width)
         self.clicked.connect(self._on_click)
@@ -166,6 +175,8 @@ class ResultsView(QTableView):
         row = index.data(Qt.ItemDataRole.UserRole)
         if index.column() == COL_FAV:
             self.favorite_clicked.emit(row)
+        elif index.column() == COL_REMOVE:
+            self.remove_clicked.emit(row)
         elif index.column() == COL_PLAY:
             self.play_requested.emit(row)
 

@@ -318,10 +318,11 @@ def test_bouton_vers_fl_studio(window):
     assert "Big Impact.wav" in window.fl_file.text() and "Sampler" in window.fl_file.text()
     window.fl_button.click()
     urls = QGuiApplication.clipboard().mimeData().urls()
-    assert [u.toLocalFile() for u in urls] == [row.path]
+    assert [os.path.normpath(u.toLocalFile()) for u in urls] == [os.path.normpath(row.path)]
     assert window.model.data(window.model.index(0, COL_FL)) == "⇱ FL"
     window.table.fl_clicked.emit(window.model.rows[1])
-    assert [u.toLocalFile() for u in QGuiApplication.clipboard().mimeData().urls()] == [window.model.rows[1].path]
+    got = [os.path.normpath(u.toLocalFile()) for u in QGuiApplication.clipboard().mimeData().urls()]
+    assert got == [os.path.normpath(window.model.rows[1].path)]
     from sonotheque.ui.fl import fl_target
 
     assert fl_target("a.sf2") == "Fruity SoundFont Player" and fl_target("b.sfz") == "DirectWave"

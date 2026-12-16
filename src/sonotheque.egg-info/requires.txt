@@ -1,9 +1,0 @@
-PySide6-Essentials>=6.8
-velopack==1.2.161
-numpy>=1.26
-soundfile>=0.12
-sounddevice>=0.4.6
-
-[dev]
-pytest>=8
-pyinstaller>=6.10

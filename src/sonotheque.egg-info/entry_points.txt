@@ -1,2 +1,0 @@
-[gui_scripts]
-sonotheque = sonotheque.__main__:main

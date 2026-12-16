@@ -10,6 +10,9 @@ dynamic = ["version"]
 dependencies = [
     "PySide6-Essentials>=6.8",
     "velopack==1.2.161",
+    "numpy>=1.26",
+    "soundfile>=0.12",
+    "sounddevice>=0.4.6",
 ]
 
 [project.optional-dependencies]

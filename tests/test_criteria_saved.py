@@ -33,7 +33,7 @@ def test_criteres_fx_et_libelles():
     assert c.is_fx
     assert c.sliders["Caractère électronique"] == 10
     labels = c.active_labels()
-    assert "Sombre" in labels and "Agressivité 9/10" in labels and "duration_max : 4.0" in labels
+    assert "Sombre" in labels and "Agressivité 9/10" in labels and "Durée max. : 4 s" in labels and "Usage : drop" in labels
     c.reset()
     assert c.is_empty() and not c.is_fx
 

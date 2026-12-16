@@ -17,9 +17,18 @@ Tes données (bibliothèque, favoris, réglages) sont stockées dans `%LOCALAPPD
 | Étape | État |
 |---|---|
 | 1. Recherche et faisabilité | Terminée : [docs/01-recherche-faisabilite.md](docs/01-recherche-faisabilite.md) |
-| 2. Trois concepts d'interface | En attente du choix |
+| 2. Trois concepts d'interface | Concept C « Atelier » choisi, constructeur de recherche à droite |
 | 3. Architecture | [docs/03-architecture.md](docs/03-architecture.md) |
-| 4. Développement par modules | Socle + mise à jour automatique en place |
+| 4. Développement par modules | Version 0.2 : import de dossiers, première analyse audio, recherche par critères, favoris, collections, recherches enregistrées, pré-écoute |
+
+## Utilisation (version 0.2)
+
+1. **Ajouter un dossier…** : importe tes sons (WAV, AIFF, FLAC, OGG, MP3). Le type (riser, basse, impact…), le genre et le tempo sont déduits du nom et des dossiers ; une première analyse audio estime la brillance, l'énergie, la puissance, l'agressivité et l'évolution (montée, descente, impact).
+2. **Construire ma recherche** (à droite) : types de son, ambiances, curseurs de 1 à 10 (chacun « Neutre » tant que tu ne l'actives pas), genres, filtres techniques. Choisir un type FX fait apparaître les critères propres aux FX. Les résultats se mettent à jour à chaque clic.
+3. **Critères actifs** : visibles au-dessus des résultats ; ✕ pour en retirer un. **Réinitialiser** remet tout à zéro.
+4. **Enregistrer cette recherche** / **Mes recherches** : charger, remplacer, renommer, supprimer.
+5. **Favoris** : étoile sur chaque résultat ; clic droit pour plusieurs sons à la fois. **Collections** : « ＋ » dans la colonne de gauche, clic droit sur un résultat pour l'y ajouter. Un son peut être dans plusieurs collections.
+6. **Écouter** : clic sur ▶, double-clic ou barre d'espace. **Glisser** un résultat vers FL Studio pour l'utiliser.
 
 ## Pour les développeurs
 

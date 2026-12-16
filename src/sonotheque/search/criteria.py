@@ -44,6 +44,24 @@ USAGES: tuple[str, ...] = ("intro", "build-up", "break", "drop", "transition", "
 EVOLUTIONS: tuple[str, ...] = ("montée", "descente", "impact", "texture", "stable")
 
 
+TECH_LABELS: dict[str, str] = {
+    "duration_min": "Durée min.", "duration_max": "Durée max.", "bpm_min": "Tempo min.", "bpm_max": "Tempo max.",
+    "musical_key": "Tonalité", "freq_band": "Fréquence", "synthesis": "Synthèse", "polyphony": "Mono / Poly",
+    "audio_format": "Format", "has_effects": "Effets", "articulation": "Articulation", "evolution": "Fonction",
+    "usage": "Usage",
+}
+
+
+def _fmt_tech(key: str, value: object) -> str:
+    if key.startswith("duration"):
+        return f"{value:g} s"
+    if key.startswith("bpm"):
+        return f"{value:g} BPM"
+    if key == "has_effects":
+        return "avec" if value else "sans"
+    return str(value)
+
+
 def clamp_slider(value: int | float) -> int:
     return int(min(10, max(1, round(value))))
 
@@ -132,7 +150,7 @@ class SearchCriteria:
             labels.append(f"« {self.text.strip()} »")
         labels += sorted(self.types) + sorted(self.moods) + sorted(self.genres)
         labels += [f"{t} {v}/10" for t, v in self.sliders.items()]
-        labels += [f"{k} : {v}" for k, v in self.technical.active().items()]
+        labels += [f"{TECH_LABELS[k]} : {_fmt_tech(k, v)}" for k, v in self.technical.active().items()]
         return labels
 
     # --- Sérialisation --------------------------------------------------

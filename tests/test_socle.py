@@ -25,7 +25,7 @@ def test_main_window_starts(tmp_path, monkeypatch):
     from sonotheque.app import MainWindow
 
     app = QApplication.instance() or QApplication([])
-    window = MainWindow()
+    window = MainWindow(tmp_path / 'library.db')
     window.show()
     app.processEvents()
     assert "Sonothèque" in window.windowTitle()

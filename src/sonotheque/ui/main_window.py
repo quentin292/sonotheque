@@ -86,6 +86,10 @@ class ImportWorker(QObject):
 class MainWindow(QMainWindow):
     def __init__(self, db_path: Path | None = None, auto_banks: bool | None = None, auto_ai: bool | None = None) -> None:
         super().__init__()
+        app = QApplication.instance()
+        if not app.organizationName():  # réglages (QSettings) rangés au même endroit partout
+            app.setOrganizationName(APP_NAME)
+            app.setApplicationName(APP_NAME)
         self.db_path = db_path or db.default_path()
         self.conn: sqlite3.Connection = db.connect(self.db_path)
         self.favorites = Favorites(self.conn)

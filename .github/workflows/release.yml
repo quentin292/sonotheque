@@ -54,6 +54,7 @@ jobs:
           --name "$PACK_ID"
           --paths src
           --collect-all velopack
+          --add-data "src/sonotheque/library/banques.json:sonotheque/library"
           packaging/launcher.py
 
       - uses: actions/setup-dotnet@v5

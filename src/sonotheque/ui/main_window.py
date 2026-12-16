@@ -33,13 +33,14 @@ from PySide6.QtWidgets import (
 
 from sonotheque import APP_NAME, updater
 from sonotheque.audio.player import Player, PlayerUnavailable
-from sonotheque.library import db
+from sonotheque.library import db, packs
 from sonotheque.library.favorites import CollectionError, Collections, Favorites
 from sonotheque.library.importer import import_folder
 from sonotheque.search.criteria import SOUND_TYPES
 from sonotheque.search.engine import load_profiles
 from sonotheque.search.saved import SavedSearches, SavedSearchError
 from sonotheque.search.scoring import rank
+from sonotheque.ui.banks import BanksController, BanksDialog
 from sonotheque.ui.builder import SearchBuilder
 from sonotheque.ui.flow import FlowLayout
 from sonotheque.ui.results import ResultRow, ResultsModel, ResultsView
@@ -70,7 +71,7 @@ class ImportWorker(QObject):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, db_path: Path | None = None) -> None:
+    def __init__(self, db_path: Path | None = None, auto_banks: bool | None = None) -> None:
         super().__init__()
         self.db_path = db_path or db.default_path()
         self.conn: sqlite3.Connection = db.connect(self.db_path)
@@ -121,6 +122,23 @@ class MainWindow(QMainWindow):
         self.updates = updater.UpdateController(self)
         self.updates.result.connect(self._on_update_result)
         self.updates.check()
+
+        # Banques de sons intégrées : téléchargées et importées en arrière-plan.
+        self.banks_label = QLabel(objectName="muted")
+        self.banks_bar = QProgressBar(maximum=1000, textVisible=False)
+        self.banks_bar.setFixedWidth(140)
+        self.banks_label.hide()
+        self.banks_bar.hide()
+        self.statusBar().addPermanentWidget(self.banks_label)
+        self.statusBar().addPermanentWidget(self.banks_bar)
+        self.banks = BanksController(self.db_path, self)
+        self.banks.progress.connect(self._on_banks_progress)
+        self.banks.pack_done.connect(self._on_bank_done)
+        self.banks.finished.connect(self._on_banks_finished)
+        if auto_banks is None:
+            auto_banks = db_path is None and packs.auto_enabled()
+        if auto_banks:
+            QTimer.singleShot(1500, self.banks.start)
 
     # ------------------------------------------------------------------ construction
     def _build_header(self) -> QWidget:
@@ -187,8 +205,8 @@ class MainWindow(QMainWindow):
         self.table.customContextMenuRequested.connect(self._results_menu)
         v.addWidget(self.table, 1)
         self.empty_hint = QLabel(
-            "Ta bibliothèque est vide.\nClique sur « Ajouter un dossier… » pour importer tes sons "
-            "(WAV, AIFF, FLAC, OGG, MP3).",
+            "Ta bibliothèque est vide.\nLes banques de sons intégrées se téléchargent en arrière-plan "
+            "(Fichier › Banques de sons…).\nTu peux aussi cliquer sur « Ajouter un dossier… » pour importer tes sons.",
             alignment=Qt.AlignmentFlag.AlignCenter,
             objectName="muted",
         )
@@ -258,6 +276,7 @@ class MainWindow(QMainWindow):
     def _build_menus(self) -> None:
         file_menu = self.menuBar().addMenu("&Fichier")
         file_menu.addAction("Ajouter un dossier de sons…", self.choose_import_folder)
+        file_menu.addAction("Banques de sons…", self.show_banks)
         file_menu.addSeparator()
         file_menu.addAction("Quitter", self.close)
         help_menu = self.menuBar().addMenu("&Aide")
@@ -713,6 +732,29 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(msg + ".", 10000)
         self.reload_library()
 
+    # ------------------------------------------------------------------ banques de sons
+    def show_banks(self) -> None:
+        BanksDialog(self.banks, self.conn, self).exec()
+
+    def _on_banks_progress(self, text: str, fraction: float) -> None:
+        self.banks_label.setText(text)
+        self.banks_bar.setValue(int(fraction * 1000))
+        self.banks_label.show()
+        self.banks_bar.show()
+
+    def _on_bank_done(self, name: str, count: int) -> None:
+        self.statusBar().showMessage(f"Banque « {name} » ajoutée : {count} sons.", 8000)
+        self.reload_library()
+
+    def _on_banks_finished(self, errors) -> None:
+        self.banks_label.hide()
+        self.banks_bar.hide()
+        if errors:
+            names = ", ".join(name for name, _ in errors[:3]) + ("…" if len(errors) > 3 else "")
+            self.statusBar().showMessage(
+                f"{len(errors)} banque(s) non installée(s) ({names}). Nouvel essai au prochain démarrage.", 15000
+            )
+
     # ------------------------------------------------------------------ mises à jour
     def _manual_check(self) -> None:
         self._manual = True
@@ -743,6 +785,7 @@ class MainWindow(QMainWindow):
             self._import_thread.quit()
             self._import_thread.wait(10_000)
         self.player.stop()
+        self.banks.shutdown()
         self.updates.shutdown()
         self.conn.close()
         super().closeEvent(event)

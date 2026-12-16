@@ -6,3 +6,4 @@ dist/
 Releases/
 *.spec
 .pytest_cache/
+*.egg-info/

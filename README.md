@@ -19,7 +19,7 @@ Tes données (bibliothèque, favoris, réglages) sont stockées dans `%LOCALAPPD
 | 1. Recherche et faisabilité | Terminée : [docs/01-recherche-faisabilite.md](docs/01-recherche-faisabilite.md) |
 | 2. Trois concepts d'interface | Concept C « Atelier » choisi, constructeur de recherche à droite |
 | 3. Architecture | [docs/03-architecture.md](docs/03-architecture.md) |
-| 4. Développement par modules | Version 0.2 : import de dossiers, première analyse audio, recherche par critères, favoris, collections, recherches enregistrées, pré-écoute |
+| 4. Développement par modules | Version 0.2 : import de dossiers, première analyse audio, recherche par critères, favoris, collections, recherches enregistrées, pré-écoute. Ensuite : banques de sons intégrées (29 banques, environ 14 Go) |
 
 ## Utilisation (version 0.2)
 
@@ -29,6 +29,46 @@ Tes données (bibliothèque, favoris, réglages) sont stockées dans `%LOCALAPPD
 4. **Enregistrer cette recherche** / **Mes recherches** : charger, remplacer, renommer, supprimer.
 5. **Favoris** : étoile sur chaque résultat ; clic droit pour plusieurs sons à la fois. **Collections** : « ＋ » dans la colonne de gauche, clic droit sur un résultat pour l'y ajouter. Un son peut être dans plusieurs collections.
 6. **Écouter** : clic sur ▶, double-clic ou barre d'espace. **Glisser** un résultat vers FL Studio pour l'utiliser.
+
+## Banques de sons intégrées
+
+Au premier lancement, l'application télécharge seule, en arrière-plan, une grande bibliothèque de sons (environ 14 Go au total), puis l'analyse et l'ajoute à la recherche. Tu peux utiliser l'application pendant ce temps : chaque banque apparaît dès qu'elle est prête. Si la connexion coupe, le téléchargement reprend là où il s'était arrêté au démarrage suivant. **Fichier › Banques de sons…** montre l'état de chaque banque, permet d'en désactiver ou d'en supprimer, et d'ouvrir leur dossier (`%LOCALAPPDATA%\SonothequeData\banques`).
+
+Chaque banque est téléchargée depuis sa source d'origine (elle n'est pas rehébergée) et chaque son garde sa provenance et sa licence, visibles dans l'inspecteur. Seules des banques dont la licence a été vérifiée sont proposées : domaine public / CC0 (usage libre), CC BY (crédit de l'auteur si tu publies) et équivalents. La liste est mise à jour en ligne : de nouvelles banques peuvent arriver sans nouvelle version de l'application.
+
+| Banque | Contenu | Licence | Taille |
+|---|---|---|---|
+| Sonothèque FX & Techno | 436 sons créés par l'application : risers, downlifters, impacts, sub drops, reverse cymbals, whooshes, sweeps, lasers, glitches, tape stops, drones, braams, ambiances, kicks techno et hard techno, rumbles, claps, hats, percussions, basses acid/reese/808, stabs, plucks, leads, pads. | CC0 1.0 (domaine public) | 400 Mo |
+| Versilian Community Sample Library (VCSL) | Grande collection d'instruments : percussions du monde, claviers, cordes, vents, bruitages, instruments rares. | CC0 1.0 (domaine public) | 4.0 Go |
+| VS Chamber Orchestra 2 CE | Orchestre de chambre : cordes, bois, cuivres, percussions et claviers, plusieurs articulations. | CC0 1.0 (domaine public) | 2.3 Go |
+| Salamander Grand Piano | Piano à queue Yamaha C5, 16 couches de vélocité. | CC BY 3.0 | 400 Mo |
+| Splendid Grand Piano | Piano à queue (échantillons AKAI), léger. | Domaine public | 77 Mo |
+| Headroom Piano | Piano droit intimiste. | CC BY 4.0 | 156 Mo |
+| Greg Sullivan E-Pianos | Pianos électriques (Rhodes, Wurlitzer). | CC BY 3.0 | 22 Mo |
+| GeneralUser GS | SoundFont General MIDI complète : 259 instruments et 13 kits de batterie (SF2). | Licence GeneralUser GS 2.0 (usage libre, y compris commercial) | 31 Mo |
+| Ethan Winer Collection | Petite collection de SoundFonts variées. | Domaine public | 17 Mo |
+| DRS Kit (DrumGizmo) | Batterie acoustique complète, multi-micros. | CC BY 4.0 | 754 Mo |
+| Muldjord Kit (DrumGizmo) | Batterie acoustique, multi-micros. | CC BY 4.0 | 347 Mo |
+| Naked Drums | Batterie acoustique sèche, sans traitement. | CC BY 4.0 | 1.3 Go |
+| Sam's Sonor | Batterie Sonor. | CC BY-SA 4.0 | 200 Mo |
+| Dim Cabasa | Cabasa (percussion). | CC BY 4.0 | 12 Mo |
+| Ixox Flute | Flûte. | CC BY 4.0 | 11 Mo |
+| MTG Solo Sax | Saxophone solo (Music Technology Group, Barcelone). | CC BY 4.0 | 110 Mo |
+| G-Town Church Sampling Project | Orgue d'église, cloches, percussions et instruments enregistrés dans une église. | CC Sampling Plus 1.0 | 750 Mo |
+| Kay 5-String Banjo | Banjo 5 cordes. | GPL 3.0 ou ultérieure | 425 Mo |
+| Fashionbass | Basse électrique type Jazz Bass. | CC0 1.0 (domaine public) | 302 Mo |
+| Growlybass | Basse Squier Jazz Bass au son grognant. | CC0 1.0 (domaine public) | 160 Mo |
+| Black And Blue Basses | Deux basses 5 cordes. | CC0 1.0 (domaine public) | 962 Mo |
+| Pastabass | Squier Bass VI. | CC0 1.0 (domaine public) | 301 Mo |
+| Swagbass | Basse électrique. | CC0 1.0 (domaine public) | 138 Mo |
+| Sneakybass | Contrebasse jouée doucement. | CC0 1.0 (domaine public) | 325 Mo |
+| War Tuba | Tuba (cuivre grave). | CC0 1.0 (domaine public) | 104 Mo |
+| Gogodze Phu Vol II | Percussions et objets frappés. | CC0 1.0 (domaine public) | 133 Mo |
+| Horse Pulse | Instrument folk percussif et texturé. | CC0 1.0 (domaine public) | 141 Mo |
+| Black And Green Guitars | Deux guitares électriques. | CC0 1.0 (domaine public) | 460 Mo |
+| ganjo | Banjo-guitare. | CC0 1.0 (domaine public) | 23 Mo |
+
+La banque **Sonothèque FX & Techno** est créée par l'application elle-même (synthèse, aucun enregistrement tiers) : risers, downlifters, impacts, sub drops, reverse cymbals, whooshes, sweeps, lasers, glitches, tape stops, drones, braams, ambiances, kicks techno et hard techno, rumbles, claps, hats, percussions, basses acid, reese, 808 et sub, stabs, plucks, leads et pads. Ses 436 sons sont dans le domaine public.
 
 ## Pour les développeurs
 

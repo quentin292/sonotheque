@@ -25,7 +25,7 @@ import numpy as np
 
 SR = 44100
 PACK_ID = "sonotheque-fx"
-PACK_VERSION = 1
+PACK_VERSION = 2
 PACK_NAME = "Sonothèque FX & Techno"
 
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -612,80 +612,81 @@ KEYS = (33, 34, 36, 38, 39, 41, 43, 45)  # La1… La2 : notes de basse courantes
 
 
 def sounds() -> Iterator[Sound]:
-    seed = 1000
+    """Chaque son a son propre caractère : pas de série de variantes quasi identiques."""
+    seed = 2000
 
     def mk(folder: str, name: str, fn: Callable[[np.random.Generator], np.ndarray]) -> Sound:
         nonlocal seed
         seed += 1
         return Sound(folder, name, fn, seed)
 
-    i = 0
-    for kind, label in (("noise", "Noise"), ("synth", "Synth"), ("tension", "Tension")):
-        for bpm in BPMS:
-            for bars in (2, 4):
-                i += 1
-                length = beats(bars * 4, bpm)
-                yield mk("FX/Risers", f"Riser {label} {i:02d} - {bars} mesures {bpm} BPM", lambda r, L=length, k=kind: riser(r, L, k))
-    for k in range(1, 17):
-        bpm = BPMS[k % len(BPMS)]
-        yield mk("FX/Downlifters", f"Downlifter {k:02d} - {bpm} BPM", lambda r, L=beats(8 if k % 2 else 4, bpm): downlifter(r, L))
-    for style, label in (("clean", "Cinematic"), ("metal", "Metal"), ("dist", "Distorted")):
-        for k in range(1, 11):
+    # FX — transitions
+    riser_plan = [("noise", "Noise", 128, 4), ("noise", "Noise", 140, 2), ("noise", "Noise", 150, 8),
+                  ("synth", "Synth", 125, 4), ("synth", "Synth", 138, 8), ("synth", "Synth", 145, 2),
+                  ("tension", "Tension", 128, 8), ("tension", "Tension", 132, 4), ("tension", "Tension", 150, 4)]
+    for i, (kind, label, bpm, bars) in enumerate(riser_plan, start=1):
+        yield mk("FX/Risers", f"Riser {label} {i:02d} - {bars} mesures {bpm} BPM", lambda r, L=beats(bars * 4, bpm), k=kind: riser(r, L, k))
+    for k, (bars, bpm) in enumerate(((1, 128), (2, 138), (4, 128), (2, 150), (8, 132), (4, 145)), start=1):
+        yield mk("FX/Downlifters", f"Downlifter {k:02d} - {bars} mesures {bpm} BPM", lambda r, L=beats(bars * 4, bpm): downlifter(r, L))
+    for style, label, count in (("clean", "Cinematic", 4), ("metal", "Metal", 4), ("dist", "Distorted", 4)):
+        for k in range(1, count + 1):
             yield mk("FX/Impacts", f"Impact {label} {k:02d}", lambda r, s=style: impact(r, s))
-    for k in range(1, 17):
+    for k in range(1, 6):
         yield mk("FX/Impacts", f"Impact Sub Drop {k:02d}", sub_drop)
-    for k in range(1, 13):
-        bpm = BPMS[k % len(BPMS)]
-        yield mk("FX/Transitions", f"Reverse Cymbal {k:02d} - {bpm} BPM", lambda r, L=beats(4 if k % 2 else 8, bpm): reverse_cymbal(r, L))
-    for k in range(1, 17):
-        yield mk("FX/Transitions", f"Whoosh {k:02d}", lambda r, L=0.6 + (k % 5) * 0.45: whoosh(r, L))
-    for k in range(1, 13):
-        yield mk("FX/Sweeps", f"Sweep {'Up' if k % 2 else 'Down'} {k:02d}", lambda r, L=1.5 + (k % 4), u=bool(k % 2): sweep(r, L, u))
-    for k in range(1, 17):
+    for k, (beats_n, bpm) in enumerate(((2, 128), (4, 138), (8, 125), (4, 150)), start=1):
+        yield mk("FX/Transitions", f"Reverse Cymbal {k:02d} - {bpm} BPM", lambda r, L=beats(beats_n, bpm): reverse_cymbal(r, L))
+    for k, length in enumerate((0.5, 0.9, 1.4, 2.2, 3.0, 4.0), start=1):
+        yield mk("FX/Transitions", f"Whoosh {k:02d}", lambda r, L=length: whoosh(r, L))
+    for k, (length, up) in enumerate(((1.5, True), (3.0, True), (5.0, True), (1.5, False), (3.0, False)), start=1):
+        yield mk("FX/Sweeps", f"Sweep {'Up' if up else 'Down'} {k:02d}", lambda r, L=length, u=up: sweep(r, L, u))
+    # FX — créatifs
+    for k in range(1, 7):
         yield mk("FX/Lasers", f"Laser Zap FX {k:02d}", laser)
-    for k in range(1, 21):
-        bpm = BPMS[k % len(BPMS)]
-        yield mk("FX/Glitches", f"Glitch Stutter {k:02d} - {bpm} BPM", lambda r, b=bpm: glitch(r, b))
-    for k in range(1, 11):
+    for k, bpm in enumerate((128, 132, 138, 145, 150, 125, 140, 135), start=1):
+        yield mk("FX/Glitches", f"Glitch Stutter {k:02d}", lambda r, b=bpm: glitch(r, b))
+    for k in range(1, 5):
         yield mk("FX/Glitches", f"Tape Stop {k:02d}", tape_stop)
     for style, label in (("dark", "Dark"), ("industrial", "Industrial"), ("air", "Aerien")):
-        for k in range(1, 7):
+        for k in range(1, 4):
             yield mk("FX/Drones et textures", f"Drone {label} {k:02d}", lambda r, s=style: drone(r, s))
-    for k in range(1, 9):
+    for k in range(1, 5):
         yield mk("FX/Cinematique", f"Braam {k:02d} - Cinematic", braam)
-    for k in range(1, 11):
+    for k in range(1, 6):
         yield mk("FX/Ambiances", f"Atmosphere {k:02d} - Ambient", atmosphere)
-    for k in range(1, 13):
+    for k in range(1, 7):
         yield mk("FX/Noise", f"Noise FX {k:02d}", noise_fx)
 
-    for style, label, folder in (("clean", "Techno", "Techno"), ("909", "909", "Techno"), ("hard", "Hard", "Hard Techno")):
-        for k in range(1, 15):
+    # Batterie techno / hard techno
+    for style, label, folder, count in (("clean", "Techno", "Techno", 6), ("909", "909", "Techno", 5), ("hard", "Hard", "Hard Techno", 6)):
+        for k in range(1, count + 1):
             yield mk(f"Drums/{folder}/Kicks", f"Kick {label} {k:02d}", lambda r, s=style: kick(r, s))
-    for k in range(1, 13):
+    for k in range(1, 6):
         yield mk("Drums/Hard Techno/Kicks", f"Kick Rumble {k:02d} - Hard Techno", rumble_kick)
-    for k in range(1, 13):
+    for k in range(1, 6):
         yield mk("Drums/Techno/Claps", f"Clap {k:02d}", clap)
-    for k in range(1, 13):
+    for k in range(1, 6):
         yield mk("Drums/Techno/Snares", f"Snare {k:02d}", snare)
-    for k in range(1, 17):
+    for k in range(1, 6):
         yield mk("Drums/Techno/Hats", f"Closed Hat {k:02d}", lambda r: hat(r, False))
-    for k in range(1, 13):
+    for k in range(1, 5):
         yield mk("Drums/Techno/Hats", f"Open Hat {k:02d}", lambda r: hat(r, True))
-    for k in range(1, 7):
+    for k in range(1, 3):
         yield mk("Drums/Techno/Cymbals", f"Ride {k:02d}", ride)
-    for k in range(1, 21):
+    for k in range(1, 11):
         yield mk("Drums/Techno/Percussions", f"Perc {k:02d}", perc)
 
-    for style, label in (("acid", "Acid Bass"), ("reese", "Reese Bass"), ("sub", "Sub Bass"), ("808", "808 Bass"), ("rolling", "Rolling Bass")):
-        for note in KEYS:
-            yield mk(f"Synths/Basses/{label}", f"{label} - {note_label(note)} - Techno", lambda r, s=style, nn=note: bass(r, s, nn))
-    for style, label in (("dub", "Dub Chord Stab Lead"), ("pluck", "Pluck"), ("stab", "Chord Stab Lead")):
-        for note in (45, 48, 50, 52, 53, 55):
-            yield mk(f"Synths/{'Plucks' if style == 'pluck' else 'Stabs'}", f"{label} - {note_label(note)} - Techno", lambda r, s=style, nn=note: stab(r, s, nn))
-    for note in (57, 60, 62, 64, 65, 67):
-        yield mk("Synths/Leads", f"Supersaw Lead - {note_label(note)} - Trance", lambda r, nn=note: lead(r, nn))
-    for note in (45, 47, 48, 50, 52, 53, 55, 57):
-        yield mk("Synths/Pads", f"Pad - {note_label(note)} - Melodic Techno", lambda r, nn=note: pad(r, nn))
+    # Synthés : une note par son, des caractères différents
+    for style, label, notes in (("acid", "Acid Bass", (33, 36, 38, 41)), ("reese", "Reese Bass", (33, 38, 41)),
+                                ("sub", "Sub Bass", (36,)), ("808", "808 Bass", (33, 38, 41)), ("rolling", "Rolling Bass", (36, 39, 43))):
+        for k, note in enumerate(notes, start=1):
+            yield mk(f"Synths/Basses/{label}", f"{label} {k:02d} - {note_label(note)} - Techno", lambda r, s=style, nn=note: bass(r, s, nn))
+    for style, label, notes in (("dub", "Dub Chord Stab Lead", (45, 50, 53)), ("pluck", "Pluck", (48, 52, 55, 57)), ("stab", "Chord Stab Lead", (45, 52, 55))):
+        for k, note in enumerate(notes, start=1):
+            yield mk(f"Synths/{'Plucks' if style == 'pluck' else 'Stabs'}", f"{label} {k:02d} - {note_label(note)} - Techno", lambda r, s=style, nn=note: stab(r, s, nn))
+    for k, note in enumerate((57, 62, 65), start=1):
+        yield mk("Synths/Leads", f"Supersaw Lead {k:02d} - {note_label(note)} - Trance", lambda r, nn=note: lead(r, nn))
+    for k, note in enumerate((45, 48, 50, 53, 55), start=1):
+        yield mk("Synths/Pads", f"Pad {k:02d} - {note_label(note)} - Melodic Techno", lambda r, nn=note: pad(r, nn))
 
 
 def pack_info() -> dict:

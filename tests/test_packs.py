@@ -18,8 +18,8 @@ def test_catalogue_livre_valide():
     for p in catalogue:
         assert p.name and p.license and p.license_status and p.source_url
         assert not any(word in p.license for word in FORBIDDEN), p.id
-        if p.archive != "generated":
-            assert p.url.startswith("https://"), p.id
+        if p.archive not in ("generated", "freesound"):
+            assert all(u.startswith("https://") for u in (p.urls or [p.url])), p.id
         if "BY" in p.license or "GPL" in p.license or "Sampling" in p.license:
             assert p.credit, f"{p.id} : crédit obligatoire manquant"
 
@@ -128,4 +128,44 @@ def test_sons_generes_deterministes_et_reconnus(tmp_path, monkeypatch):
 def test_catalogue_complet_des_sons_generes():
     items = list(islice(synth_pack.sounds(), 10_000))
     names = [f"{s.folder}/{s.name}" for s in items]
-    assert len(items) > 400 and len(names) == len(set(names))
+    assert len(items) > 150 and len(names) == len(set(names))
+
+
+def test_banque_en_plusieurs_parties_et_banques_optionnelles(tmp_path):
+    a = _zip_pack(tmp_path, "a")
+    b = _zip_pack(tmp_path, "b")
+    big = packs.Pack.from_dict({**a.__dict__, "id": "big", "url": "", "urls": [a.url, b.url], "extra": None,
+                                "default_enabled": False, "personal": True})
+    root = tmp_path / "banques"
+    root.mkdir()
+    state = packs.State(root)
+    assert packs.pending([big], state) == []  # proposée, pas activée
+    state.set_disabled("big", False)
+    assert packs.pending([big], packs.State(root)) == [big]
+    folder = packs.install(big, root)
+    assert len(list(folder.rglob("*.wav"))) == 2  # les deux parties sont réunies (mêmes fichiers)
+    assert not (root / ".telechargements" / "big-2.parties").exists()
+
+
+def test_freesound_seulement_avec_une_cle(tmp_path, monkeypatch):
+    fs_pack = next(p for p in packs.bundled_catalogue() if p.archive == "freesound")
+    root = tmp_path / "banques"
+    root.mkdir()
+    assert fs_pack not in packs.pending([fs_pack], packs.State(root))
+    packs.State(root).set_freesound_token("abc")
+    assert packs.pending([fs_pack], packs.State(root)) == [fs_pack]
+
+    from sonotheque.library import freesound
+
+    calls = []
+
+    def fake_search(token, query, count):
+        calls.append(query)
+        return [{"id": len(calls), "name": f"{query}.wav", "username": "x", "url": "u", "previews": {"preview-hq-ogg": "http://p"}}]
+
+    monkeypatch.setattr(freesound, "search", fake_search)
+    monkeypatch.setattr(freesound, "_get", lambda url, timeout=30: b"OggS")
+    monkeypatch.setattr(freesound.time, "sleep", lambda s: None)
+    fs_pack.queries = fs_pack.queries[:3]
+    n = freesound.fetch(fs_pack, tmp_path / "fs", "abc")
+    assert n == 3 and (tmp_path / "fs" / "credits.csv").read_text(encoding="utf-8").count("CC0") == 3

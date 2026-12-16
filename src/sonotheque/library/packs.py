@@ -32,7 +32,7 @@ from sonotheque import REPO_URL, __version__
 
 log = logging.getLogger(__name__)
 
-CATALOGUE_FORMAT = 1
+CATALOGUE_FORMAT = 2  # 2 : urls multiples, banques « usage perso » optionnelles, Freesound
 REMOTE_CATALOGUE = REPO_URL.replace("github.com", "raw.githubusercontent.com") + "/main/src/sonotheque/library/banques.json"
 PACK_FIELDS = ("id", "name", "version", "author", "source", "source_url", "license", "license_status", "credit")
 
@@ -50,7 +50,7 @@ class Pack:
     description: str
     author: str
     url: str
-    archive: str  # zip | tar.xz | generated
+    archive: str  # zip | tar.xz | generated | freesound
     size_mb: float
     source: str
     source_url: str
@@ -60,6 +60,11 @@ class Pack:
     sound_type: str | None = None
     family: str | None = None
     version: str = "1"
+    curation: str = "notes"  # notes | drumgizmo | all (voir library.selection)
+    urls: list = field(default_factory=list)  # archive en plusieurs parties
+    default_enabled: bool = True  # False : banque proposée, installée seulement si on l'active
+    personal: bool = False  # licence « usage dans tes projets, pas de redistribution »
+    queries: list = field(default_factory=list)  # Freesound : [dossier, recherche]
     extra: dict = field(default_factory=dict)
 
     @classmethod
@@ -109,16 +114,40 @@ class State:
         return self.data["installed"].get(pack_id)
 
     def is_current(self, pack: Pack) -> bool:
-        entry = self.installed(pack.id)
-        return bool(entry and entry.get("version") == pack.version and entry.get("imported"))
+        from sonotheque.library.selection import CURATION_VERSION
 
-    def is_disabled(self, pack_id: str) -> bool:
-        return pack_id in self.data["disabled"]
+        entry = self.installed(pack.id)
+        return bool(
+            entry
+            and entry.get("version") == pack.version
+            and entry.get("imported")
+            and entry.get("curation") == CURATION_VERSION
+        )
+
+    def is_disabled(self, pack: Pack | str) -> bool:
+        pid = pack if isinstance(pack, str) else pack.id
+        if pid in self.data["disabled"]:
+            return True
+        default_on = True if isinstance(pack, str) else pack.default_enabled
+        return not default_on and pid not in self.data.setdefault("enabled", [])
 
     def set_disabled(self, pack_id: str, disabled: bool) -> None:
-        d = set(self.data["disabled"])
-        (d.add if disabled else d.discard)(pack_id)
-        self.data["disabled"] = sorted(d)
+        d, e = set(self.data["disabled"]), set(self.data.setdefault("enabled", []))
+        if disabled:
+            d.add(pack_id)
+            e.discard(pack_id)
+        else:
+            d.discard(pack_id)
+            e.add(pack_id)
+        self.data["disabled"], self.data["enabled"] = sorted(d), sorted(e)
+        self.save()
+
+    @property
+    def freesound_token(self) -> str:
+        return self.data.get("freesound_token", "")
+
+    def set_freesound_token(self, token: str) -> None:
+        self.data["freesound_token"] = token.strip()
         self.save()
 
     def mark(self, pack: Pack, **values) -> None:
@@ -151,7 +180,10 @@ def load_catalogue(online: bool = True, timeout: float = 8) -> list[Pack]:
 
 def pending(packs: list[Pack], state: State) -> list[Pack]:
     """Banques à installer ou à mettre à jour, les plus légères d'abord."""
-    todo = [p for p in packs if not state.is_disabled(p.id) and not state.is_current(p)]
+    todo = [
+        p for p in packs
+        if not state.is_disabled(p) and not state.is_current(p) and (p.archive != "freesound" or state.freesound_token)
+    ]
     return sorted(todo, key=lambda p: (p.archive != "generated", p.size_mb))
 
 
@@ -229,9 +261,19 @@ def install(pack: Pack, root: Path | None = None, progress: Progress | None = No
     """Installe (ou réinstalle) une banque. Renvoie son dossier."""
     root = root or banks_dir()
     final = root / pack.id
-    if pack.archive == "generated":
+    if pack.archive == "freesound":
+        from sonotheque.library import freesound
+
+        freesound.fetch(pack, final, State(root).freesound_token, progress, should_stop)
+    elif pack.archive == "generated":
         from sonotheque.library import synth_pack
 
+        old = final / "pack.json"
+        try:
+            if json.loads(old.read_text(encoding="utf-8")).get("version") != pack.version:
+                shutil.rmtree(final, ignore_errors=True)  # nouvelle version du pack : on repart de zéro
+        except (OSError, ValueError):
+            pass
         synth_pack.build(
             final,
             progress=(lambda i, n, name: progress(f"{pack.name} : création {i}/{n}", i / n)) if progress else None,
@@ -240,33 +282,63 @@ def install(pack: Pack, root: Path | None = None, progress: Progress | None = No
         if should_stop and should_stop():
             raise PackError("Arrêt demandé")
     else:
-        need = pack.size_mb * 2.2 * 1e6
-        free = shutil.disk_usage(root).free
-        if free < need:
-            raise PackError(f"Espace disque insuffisant pour {pack.name} ({need / 1e9:.1f} Go nécessaires).")
+        urls = pack.urls or [pack.url]
+        part_mb = pack.size_mb / len(urls)
         tmp_dir = root / ".telechargements"
-        archive = tmp_dir / f"{pack.id}-{pack.version}.{pack.archive}"
-        if not archive.exists():
-            download(pack.url, archive, progress, should_stop, pack.name)
-        if progress:
-            progress(f"{pack.name} : décompression…", 1.0)
         staging = tmp_dir / f"{pack.id}.extraction"
-        shutil.rmtree(staging, ignore_errors=True)
-        try:
-            extract(archive, staging, pack.archive)
-        except (zipfile.BadZipFile, tarfile.TarError) as exc:
-            archive.unlink(missing_ok=True)  # archive abîmée : elle sera retéléchargée
-            raise PackError(f"Archive illisible pour {pack.name}") from exc
+        done_file = tmp_dir / f"{pack.id}-{pack.version}.parties"
+        done = set(done_file.read_text(encoding="utf-8").split()) if done_file.exists() else set()
+        if not done:
+            shutil.rmtree(staging, ignore_errors=True)
+        for i, url in enumerate(urls, start=1):
+            if str(i) in done:
+                continue
+            need = part_mb * 2.2 * 1e6
+            if shutil.disk_usage(root).free < need:
+                raise PackError(f"Espace disque insuffisant pour {pack.name} ({need / 1e9:.1f} Go nécessaires).")
+            label = pack.name if len(urls) == 1 else f"{pack.name} ({i}/{len(urls)})"
+            archive = tmp_dir / f"{pack.id}-{pack.version}-{i}.{pack.archive}"
+            if not archive.exists():
+                download(url, archive, progress, should_stop, label)
+            if progress:
+                progress(f"{label} : décompression…", 1.0)
+            try:
+                extract(archive, staging, pack.archive)
+            except (zipfile.BadZipFile, tarfile.TarError) as exc:
+                archive.unlink(missing_ok=True)  # archive abîmée : elle sera retéléchargée
+                raise PackError(f"Archive illisible pour {label}") from exc
+            archive.unlink(missing_ok=True)
+            done.add(str(i))
+            done_file.write_text(" ".join(sorted(done)), encoding="utf-8")
         shutil.rmtree(final, ignore_errors=True)
         staging.replace(final)
-        archive.unlink(missing_ok=True)
+        done_file.unlink(missing_ok=True)
     (final / "pack.json").write_text(json.dumps(pack.info(), ensure_ascii=False, indent=2), encoding="utf-8")
     return final
 
 
+def prune(conn: sqlite3.Connection, folder: Path, keep: list[Path]) -> int:
+    """Retire de la bibliothèque les sons de la banque qui ne font plus partie de la sélection.
+
+    Les fichiers restent sur le disque (ils servent à jouer les instruments SF2/SFZ).
+    """
+    prefix = str(folder.resolve()) + os.sep
+    kept = {str(p.resolve()) for p in keep}
+    rows = conn.execute("SELECT id, path FROM sounds WHERE substr(path, 1, ?) = ?", (len(prefix), prefix)).fetchall()
+    gone = [r[0] for r in rows if r[1] not in kept]
+    with conn:
+        conn.executemany("DELETE FROM sounds WHERE id = ?", [(i,) for i in gone])
+    return len(gone)
+
+
 def import_pack(conn: sqlite3.Connection, pack: Pack, folder: Path, progress: Progress | None = None, should_stop: Callable[[], bool] | None = None):
     from sonotheque.library.importer import import_folder
+    from sonotheque.library.selection import select
 
+    if progress:
+        progress(f"{pack.name} : sélection des sons…", 0.0)
+    files = select(folder, pack.curation)
+    prune(conn, folder, files)
     license_text = pack.license + (f" — crédit : {pack.credit}" if pack.credit else "")
     return import_folder(
         conn,
@@ -277,6 +349,7 @@ def import_pack(conn: sqlite3.Connection, pack: Pack, folder: Path, progress: Pr
         license=license_text,
         default_type=pack.sound_type,
         family=pack.family,
+        files=files,
     )
 
 
@@ -320,7 +393,9 @@ def sync(
                 report = import_pack(conn, pack, folder, progress, should_stop)
                 if should_stop and should_stop():
                     break
-                state.mark(pack, imported=True, sounds=report.added + report.updated)
+                from sonotheque.library.selection import CURATION_VERSION
+
+                state.mark(pack, imported=True, curation=CURATION_VERSION, sounds=report.added + report.updated)
                 if on_pack_done:
                     on_pack_done(pack, report)
             except PackError as exc:

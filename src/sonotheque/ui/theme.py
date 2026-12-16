@@ -25,6 +25,9 @@ QPushButton:hover {{ background: #1b2125; }}
 QPushButton:disabled {{ color: #5d676d; }}
 QPushButton#primary {{ background: {ACCENT}; border: 0; color: #06201c; font-weight: 600; }}
 QPushButton#primary:hover {{ background: #67c2b5; }}
+QPushButton#flButton {{ background: #f28c28; border: 0; color: #1d1206; font-weight: 700; font-size: 10.5pt; padding: 10px; }}
+QPushButton#flButton:hover {{ background: #ff9d3d; }}
+QPushButton#flButton:disabled {{ background: #2a2622; color: #6b6259; }}
 QPushButton#chip {{ border-radius: 13px; padding: 4px 10px; background: #161a1d; color: #b7c0c5; }}
 QPushButton#chip:checked {{ background: #16302d; border-color: {ACCENT}; color: #dff5f1; }}
 QPushButton#activeChip {{ border-radius: 12px; padding: 3px 9px; background: #16302d; border-color: #2f5a55; color: #bfe8e2; }}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import os
 import sqlite3
 import subprocess
@@ -48,6 +49,7 @@ from sonotheque.ui.banks import BanksController, BanksDialog
 from sonotheque.ui.builder import SearchBuilder
 from sonotheque.ui.category_dialog import CategoryDialog
 from sonotheque.ui.waveform import WaveformWidget
+from sonotheque.ui.fl import FlDragButton, copy_files, fl_target
 from sonotheque.ui.flow import FlowLayout
 from sonotheque.ui.keyboard import KeyboardPanel, KeyFilter
 from sonotheque.ui.results import ResultRow, ResultsModel, ResultsView
@@ -245,6 +247,7 @@ class MainWindow(QMainWindow):
         self.table.play_requested.connect(self.play)
         self.table.favorite_clicked.connect(self.toggle_favorite)
         self.table.remove_clicked.connect(self._remove_clicked)
+        self.table.fl_clicked.connect(self._fl_clicked)
         self.table.selectionModel().currentRowChanged.connect(self._on_current_changed)
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._results_menu)
@@ -282,6 +285,9 @@ class MainWindow(QMainWindow):
         self.insp_collect.setMenu(self.insp_collect_menu)
         self.insp_folder = QPushButton("Ouvrir le dossier")
         self.insp_folder.clicked.connect(self.open_folder)
+        self.fl_button = FlDragButton()
+        self.fl_button.copied.connect(lambda p: self._fl_copied([p]))
+        self.fl_file = QLabel(objectName="muted", wordWrap=True)
         self.waveform = WaveformWidget()
         self.waveform.clicked.connect(lambda: self._current_row() and self.play(self._current_row()))
         self.insp_similar = QPushButton("≈ Sons similaires", objectName="primary")
@@ -295,6 +301,8 @@ class MainWindow(QMainWindow):
         row.addWidget(self.insp_collect, 1)
         row.addWidget(self.insp_folder)
         iv.addWidget(self.insp_title)
+        iv.addWidget(self.fl_button)
+        iv.addWidget(self.fl_file)
         iv.addWidget(self.waveform)
         for w in (self.insp_meta, self.insp_traits, self.insp_why, self.insp_origin, self.insp_collections):
             iv.addWidget(w)
@@ -787,6 +795,8 @@ class MainWindow(QMainWindow):
             for lab in (self.insp_meta, self.insp_traits, self.insp_why, self.insp_origin, self.insp_collections):
                 lab.clear()
             self.waveform.set_path(None)
+            self.fl_button.set_path(None)
+            self.fl_file.clear()
             self._set_inspector_enabled(False)
             return
         self._set_inspector_enabled(True)
@@ -799,6 +809,8 @@ class MainWindow(QMainWindow):
             if v:
                 meta.append(v)
         self.insp_title.setText(row.name)
+        self.fl_button.set_path(path)
+        self.fl_file.setText(f"Fichier à transférer : <b>{html.escape(Path(path).name)}</b> · s'ouvre dans {fl_target(path)}")
         if self.tabs.currentIndex() == 1:
             self.waveform.set_path(path)
         else:  # dessinée seulement quand l'inspecteur est affiché
@@ -940,6 +952,21 @@ class MainWindow(QMainWindow):
             self.table.selectRow(min(current, len(self.model.rows) - 1))
         self.statusBar().showMessage(
             "Catégories enregistrées." if chosen else "Retour au classement automatique.", 6000
+        )
+
+    # ------------------------------------------------------------------ FL Studio
+    def _fl_clicked(self, row: ResultRow) -> None:
+        rows = self.table.selected_rows()
+        paths = [r.path for r in rows] if row in rows else [row.path]
+        copy_files(paths)
+        self._fl_copied(paths)
+
+    def _fl_copied(self, paths: list[str]) -> None:
+        what = f"« {Path(paths[0]).name} »" if len(paths) == 1 else f"{len(paths)} fichiers"
+        self.statusBar().showMessage(
+            f"{what} copié. Pour FL Studio : glisse le bouton « Vers FL » (ou la ligne) dans FL, "
+            "ou colle-le avec Ctrl+V dans un dossier.",
+            10000,
         )
 
     # ------------------------------------------------------------------ clavier

@@ -14,8 +14,8 @@ from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QStyledItemDelegat
 
 from sonotheque.ui.theme import ACCENT, GOLD
 
-COL_PLAY, COL_NAME, COL_TYPE, COL_DUR, COL_SCORE, COL_FAV, COL_REMOVE = range(7)
-HEADERS = ["", "Nom", "Type", "Durée", "Pertinence", "", ""]
+COL_PLAY, COL_NAME, COL_TYPE, COL_DUR, COL_SCORE, COL_FL, COL_FAV, COL_REMOVE = range(8)
+HEADERS = ["", "Nom", "Type", "Durée", "Pertinence", "Vers FL", "", ""]
 
 
 @dataclass
@@ -88,11 +88,17 @@ class ResultsModel(QAbstractTableModel):
                 return "★" if r.favorite else "☆"
             if col == COL_REMOVE:
                 return "↺" if self.removed_view else "✕"
+            if col == COL_FL:
+                return "⇱ FL"
         if role == Qt.ItemDataRole.ToolTipRole:
             if col == COL_SCORE and self.show_score:
                 return f"{r.label}\n{r.why}" if r.why else r.label
             if col == COL_FAV:
                 return "Retirer des favoris" if r.favorite else "Ajouter aux favoris"
+            if col == COL_FL:
+                from sonotheque.ui.fl import fl_target
+
+                return f"Glisse ce son dans FL Studio (s'ouvre dans : {fl_target(r.path)}).\nClic : copie le fichier."
             if col == COL_REMOVE:
                 return "Restaurer dans la bibliothèque" if self.removed_view else "Retirer ce son (il ne me plaît pas)"
             if col == COL_PLAY:
@@ -102,13 +108,15 @@ class ResultsModel(QAbstractTableModel):
         if role == Qt.ItemDataRole.ForegroundRole:
             if col == COL_FAV:
                 return QColor(GOLD if r.favorite else "#7d878d")
+            if col == COL_FL:
+                return QColor(ACCENT)
             if col == COL_REMOVE:
                 return QColor(ACCENT if self.removed_view else "#6b747a")
             if col in (COL_TYPE, COL_DUR):
                 return QColor("#b7c0c5")
             if col == COL_PLAY and r.sound_id == self.playing_id:
                 return QColor(ACCENT)
-        if role == Qt.ItemDataRole.TextAlignmentRole and col in (COL_PLAY, COL_FAV, COL_REMOVE):
+        if role == Qt.ItemDataRole.TextAlignmentRole and col in (COL_PLAY, COL_FL, COL_FAV, COL_REMOVE):
             return Qt.AlignmentFlag.AlignCenter
         if role == Qt.ItemDataRole.UserRole:
             return r
@@ -150,6 +158,7 @@ class ResultsView(QTableView):
     play_requested = Signal(object)  # ResultRow
     favorite_clicked = Signal(object)  # ResultRow
     remove_clicked = Signal(object)  # ResultRow
+    fl_clicked = Signal(object)  # ResultRow
 
     def __init__(self, model: ResultsModel) -> None:
         super().__init__()
@@ -166,7 +175,7 @@ class ResultsView(QTableView):
         self.setItemDelegateForColumn(COL_SCORE, ScoreDelegate(self))
         h = self.horizontalHeader()
         h.setSectionResizeMode(COL_NAME, QHeaderView.ResizeMode.Stretch)
-        for col, width in ((COL_PLAY, 34), (COL_TYPE, 130), (COL_DUR, 70), (COL_SCORE, 140), (COL_FAV, 34), (COL_REMOVE, 34)):
+        for col, width in ((COL_PLAY, 34), (COL_TYPE, 130), (COL_DUR, 70), (COL_SCORE, 140), (COL_FL, 62), (COL_FAV, 34), (COL_REMOVE, 34)):
             h.setSectionResizeMode(col, QHeaderView.ResizeMode.Fixed)
             self.setColumnWidth(col, width)
         self.clicked.connect(self._on_click)
@@ -176,6 +185,8 @@ class ResultsView(QTableView):
         row = index.data(Qt.ItemDataRole.UserRole)
         if index.column() == COL_FAV:
             self.favorite_clicked.emit(row)
+        elif index.column() == COL_FL:
+            self.fl_clicked.emit(row)
         elif index.column() == COL_REMOVE:
             self.remove_clicked.emit(row)
         elif index.column() == COL_PLAY:

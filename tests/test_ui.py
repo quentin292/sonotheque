@@ -304,3 +304,24 @@ def test_instrument_sf2_et_clavier_midi(window, tmp_path):
     window.keys.midi.handle([0x90, 48, 90])
     window.keys.midi.handle([0xB0, 64, 127])
     assert played == [(48, 90)] and window.keys.sustain.isChecked()
+
+
+def test_bouton_vers_fl_studio(window):
+    from PySide6.QtGui import QGuiApplication
+
+    from sonotheque.ui.results import COL_FL
+
+    window.tabs.setCurrentIndex(1)
+    _select(window, "Big Impact")
+    row = window._current_row()
+    assert window.fl_button.isEnabled() and window.fl_button.path == row.path
+    assert "Big Impact.wav" in window.fl_file.text() and "Sampler" in window.fl_file.text()
+    window.fl_button.click()
+    urls = QGuiApplication.clipboard().mimeData().urls()
+    assert [u.toLocalFile() for u in urls] == [row.path]
+    assert window.model.data(window.model.index(0, COL_FL)) == "⇱ FL"
+    window.table.fl_clicked.emit(window.model.rows[1])
+    assert [u.toLocalFile() for u in QGuiApplication.clipboard().mimeData().urls()] == [window.model.rows[1].path]
+    from sonotheque.ui.fl import fl_target
+
+    assert fl_target("a.sf2") == "Fruity SoundFont Player" and fl_target("b.sfz") == "DirectWave"

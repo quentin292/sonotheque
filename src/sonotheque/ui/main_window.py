@@ -1037,7 +1037,7 @@ class MainWindow(QMainWindow):
         if self.banks.busy:
             return
         verify = getattr(packs, "verify", None)
-        broken = verify() if verify else []
+        broken = verify(conn=self.conn) if verify else []
         missing = self._forget_missing_files()
         self.banks.start()
         text = "Vérification lancée : les banques manquantes ou incomplètes se réinstallent en arrière-plan."

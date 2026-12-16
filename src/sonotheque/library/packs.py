@@ -60,7 +60,7 @@ class Pack:
     sound_type: str | None = None
     family: str | None = None
     version: str = "1"
-    curation: str = "notes"  # notes | drumgizmo | all (voir library.selection)
+    curation: str = "notes"  # notes | drumgizmo | kit | all (voir library.selection)
     urls: list = field(default_factory=list)  # archive en plusieurs parties
     default_enabled: bool = True  # False : banque proposée, installée seulement si on l'active
     personal: bool = False  # licence « usage dans tes projets, pas de redistribution »
@@ -139,6 +139,8 @@ class State:
         if pid in self.data["disabled"]:
             return True
         default_on = True if isinstance(pack, str) else pack.default_enabled
+        if not isinstance(pack, str) and pack.archive == "freesound" and self.freesound_token:
+            default_on = True  # une clé Freesound saisie = on veut cette banque
         return not default_on and pid not in self.data.setdefault("enabled", [])
 
     def set_disabled(self, pack_id: str, disabled: bool) -> None:
@@ -393,11 +395,15 @@ def sync(
     from sonotheque.library.balance import BALANCE_VERSION, rebalance
 
     state = State(root)
+    full = packs is None  # catalogue complet : on peut retirer les banques qui n'y sont plus
     packs = load_catalogue() if packs is None else packs
     errors: list[tuple[Pack, str]] = []
     changed = False
     conn = db.connect(db_path)  # connexion propre à ce fil
     try:
+        if full and retire(conn, packs, root):
+            changed = True
+            state = State(root)
         for pack in pending(packs, state):
             if should_stop and should_stop():
                 break
@@ -445,6 +451,23 @@ def remove(pack_id: str, conn: sqlite3.Connection, root: Path | None = None) -> 
     state = State(root)
     state.data["installed"].pop(pack_id, None)
     state.set_disabled(pack_id, True)
+
+
+def retire(conn: sqlite3.Connection, catalogue: list[Pack], root: Path | None = None) -> list[str]:
+    """Supprime les banques installées qui ne sont plus au catalogue (retirées pour leur qualité)."""
+    if not catalogue:
+        return []
+    known = {p.id for p in catalogue}
+    state = State(root)
+    gone = [pid for pid in list(state.data["installed"]) if pid not in known]
+    for pid in gone:
+        log.info("Banque %s retirée du catalogue : suppression", pid)
+        remove(pid, conn, root)
+    if gone:
+        state = State(root)
+        state.data["disabled"] = [d for d in state.data["disabled"] if d not in gone]
+        state.save()
+    return gone
 
 
 def remove_all(conn: sqlite3.Connection, root: Path | None = None) -> int:

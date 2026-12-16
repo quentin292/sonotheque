@@ -43,21 +43,20 @@ Tes données (bibliothèque, favoris, réglages) sont stockées dans `%LOCALAPPD
 
 Au premier lancement, l'application télécharge seule, en arrière-plan, une grande bibliothèque de sons, puis la trie, l'analyse et l'ajoute à la recherche. Tu peux utiliser l'application pendant ce temps : chaque banque apparaît dès qu'elle est prête. Si la connexion coupe, le téléchargement reprend là où il s'était arrêté. **Fichier › Banques de sons…** montre l'état de chaque banque, permet d'en activer, d'en désactiver ou d'en supprimer, de saisir ta clé Freesound et d'ouvrir leur dossier (`%LOCALAPPDATA%\SonothequeData\banques`).
 
-**Tri** : une banque d'instrument contient chaque note, à plusieurs nuances, avec plusieurs prises et plusieurs micros. Ces fichiers restent sur le disque (ils servent à jouer l'instrument), mais la bibliothèque ne montre qu'**un son par instrument et par articulation** (note centrale, nuance moyenne-forte, première prise), l'instrument SF2/SFZ lui-même, et pour les batteries multi-micros un son par élément du kit où les micros sont mélangés. Les boucles, phrases et bruits de relâchement sont écartés. Par exemple, VS Chamber Orchestra passe de 3 174 fichiers à moins de 300 sons, et le piano Salamander de 641 à 1.
+**Tri** : une banque d'instrument contient chaque note, à plusieurs nuances, avec plusieurs prises et plusieurs micros. Ces fichiers restent sur le disque (ils servent à jouer l'instrument), mais la bibliothèque ne montre qu'**un son par instrument et par articulation** (note centrale, nuance moyenne-forte, première prise), l'instrument SF2/SFZ lui-même, et pour les batteries multi-micros un son par élément du kit où les micros sont mélangés. Les boucles, phrases et bruits de relâchement sont écartés. Par exemple, VS Chamber Orchestra passe de 3 174 fichiers à moins de 300 sons, et le piano Salamander de 641 à 1. Pour les batteries SFZ (Frankensnare, Big Rusty Drums, Swirly Drums…), chaque élément du kit (kick, caisse claire, toms, cymbales) est rendu en un WAV prêt à glisser dans FL Studio.
+
+**Qualité** : moins de sons, mais de meilleurs. Chaque son passe un contrôle (souffle, saturation, son étouffé ou sans aigus, silence au début, niveau trop faible, format pauvre : 8 bits, moins de 22 kHz, MP3) : les défauts graves l'écartent, les autres baissent sa note. Ensuite, dans chaque thème (FX, percussions, basses, synthés, claviers, orchestre, guitares, voix, ambiances), on garde au plus 150 sons : les mieux notés d'abord, sans doublon (un son trop proche d'un autre déjà gardé est retiré), en variant les banques. Les banques jugées trop faibles (Splendid Grand Piano, GeneralUser GS, Ethan Winer Collection) ont été retirées du catalogue et sont supprimées de ton disque à la mise à jour.
 
 Chaque banque est téléchargée depuis sa source d'origine (elle n'est pas rehébergée) et chaque son garde sa provenance et sa licence. Les banques libres (CC0, CC BY, domaine public) sont activées d'office. Les banques **« usage perso »** (Sonniss GDC) sont téléchargées directement sur ton PC depuis sonniss.com : tu peux utiliser leurs sons dans tes projets, mais pas les redistribuer. Les années 2026 et 2024 sont activées d'office, les autres (environ 180 Go) s'activent dans la fenêtre des banques. **Freesound** demande une clé gratuite liée à ton compte (le bouton « Clé Freesound… » ouvre la page et explique les étapes) ; seuls les sons CC0, sans boucles, sont pris.
 
 | Banque | Contenu | Licence | Taille | Activée d'office |
 |---|---|---|---|---|
-| Sonothèque FX & Techno | 174 sons, chacun avec son caractère, créés par l'application : risers, downlifters, impacts, sub drops, reverse cymbals, whooshes, sweeps, lasers, glitches, tape stops, drones, braams, ambiances, kicks techno et hard techno, rumbles, claps, hats, percussions, basses acid/reese/808, stabs, plucks, leads, pads. | CC0 1.0 (domaine public) | 200 Mo | oui |
+| Sonothèque FX & Techno | 235 sons créés par l'application, tous différents et de moins de 10 s, notes mélodiques sur Do : risers, downlifters, impacts, sub drops, reverse cymbals, whooshes, sweeps, lasers, glitches, tape stops, drones, braams, ambiances, kicks techno et hard techno, claps, hats, percussions, basses (acid, reese, 808, sub, wobble, FM), leads, plucks, stabs, pads, claviers. | CC0 1.0 (domaine public) | 180 Mo | oui |
 | Versilian Community Sample Library (VCSL) | Grande collection d'instruments : percussions du monde, claviers, cordes, vents, bruitages, instruments rares. | CC0 1.0 (domaine public) | 4.0 Go | oui |
 | VS Chamber Orchestra 2 CE | Orchestre de chambre : cordes, bois, cuivres, percussions et claviers, plusieurs articulations. | CC0 1.0 (domaine public) | 2.3 Go | oui |
 | Salamander Grand Piano | Piano à queue Yamaha C5, 16 couches de vélocité. | CC BY 3.0 | 400 Mo | oui |
-| Splendid Grand Piano | Piano à queue (échantillons AKAI), léger. | Domaine public | 77 Mo | oui |
 | Headroom Piano | Piano droit intimiste. | CC BY 4.0 | 156 Mo | oui |
 | Greg Sullivan E-Pianos | Pianos électriques (Rhodes, Wurlitzer). | CC BY 3.0 | 22 Mo | oui |
-| GeneralUser GS | SoundFont General MIDI complète : 259 instruments et 13 kits de batterie (SF2). | Licence GeneralUser GS 2.0 (usage libre, y compris commercial) | 31 Mo | oui |
-| Ethan Winer Collection | Petite collection de SoundFonts variées. | Domaine public | 17 Mo | oui |
 | DRS Kit (DrumGizmo) | Batterie acoustique complète, multi-micros. | CC BY 4.0 | 754 Mo | oui |
 | Muldjord Kit (DrumGizmo) | Batterie acoustique, multi-micros. | CC BY 4.0 | 347 Mo | oui |
 | Sam's Sonor | Batterie Sonor. | CC BY-SA 4.0 | 200 Mo | oui |
@@ -77,6 +76,20 @@ Chaque banque est téléchargée depuis sa source d'origine (elle n'est pas reh�
 | Horse Pulse | Instrument folk percussif et texturé. | CC0 1.0 (domaine public) | 141 Mo | oui |
 | Black And Green Guitars | Deux guitares électriques. | CC0 1.0 (domaine public) | 460 Mo | oui |
 | ganjo | Banjo-guitare. | CC0 1.0 (domaine public) | 23 Mo | oui |
+| Caveman Cosmonaut | Synthé analogique construit à partir d'un orgue à transistors Unitra. | CC0 1.0 (domaine public) | 110 Mo | oui |
+| Emilyguitar | Guitare électrique. | CC0 1.0 (domaine public) | 125 Mo | oui |
+| Shinyguitar | Guitares acoustique et électrique. | CC0 1.0 (domaine public) | 450 Mo | oui |
+| Bear Sax | Saxophone ténor, solo et effets. | CC0 1.0 (domaine public) | 300 Mo | oui |
+| Weresax | Saxophone alto. | CC0 1.0 (domaine public) | 195 Mo | oui |
+| Squidpipes | Cornemuse. | CC0 1.0 (domaine public) | 55 Mo | oui |
+| Meatbass | Contrebasse, à l'archet et pizzicato. | CC0 1.0 (domaine public) | 290 Mo | oui |
+| String Cyborgs | Violons et alto électriques. | CC0 1.0 (domaine public) | 75 Mo | oui |
+| Scarypiano | Piano droit au caractère marqué. | CC0 1.0 (domaine public) | 560 Mo | oui |
+| Frankensnare | Une trentaine de caisses claires, de la petite à l'énorme. | CC0 1.0 (domaine public) | 460 Mo | oui |
+| Big Rusty Drums | Énorme batterie polonaise des années 1980. | CC0 1.0 (domaine public) | 770 Mo | oui |
+| Swirly Drums | Batterie punk/indie aux balais et percussions (cajón, djembé, bongos, darbouka). | CC0 1.0 (domaine public) | 1.8 Go | oui |
+| Maestro Concert Grand | Piano de concert Yamaha CF-3, cinq nuances. | Usage perso — Gratuite, usage personnel (© Mats Helgesson) | 270 Mo | oui |
+| Terkelsen's Marimba | Marimba multi-nuances. | Usage perso — Gratuite (offerte par l'auteur) | 50 Mo | oui |
 | Sonniss GDC 2026 | Bundle GDC 2026 de Sonniss : FX professionnels (impacts, whooshes, ambiances, mécanique, science-fiction, foley…). Téléchargé directement depuis sonniss.com. | Usage perso — Licence Sonniss GDC : libre de droits dans tes propres projets, redistribution des sons interdite | 7.5 Go | oui |
 | Sonniss GDC 2024 | Bundle GDC 2024 de Sonniss : FX professionnels (impacts, whooshes, ambiances, mécanique, science-fiction, foley…). Téléchargé directement depuis sonniss.com. | Usage perso — Licence Sonniss GDC : libre de droits dans tes propres projets, redistribution des sons interdite | 23.5 Go | oui |
 | Sonniss GDC 2021-2023 | Bundle GDC 2021-2023 de Sonniss : FX professionnels (impacts, whooshes, ambiances, mécanique, science-fiction, foley…). Téléchargé directement depuis sonniss.com. | Usage perso — Licence Sonniss GDC : libre de droits dans tes propres projets, redistribution des sons interdite | 38.7 Go | à activer |
@@ -86,7 +99,7 @@ Chaque banque est téléchargée depuis sa source d'origine (elle n'est pas reh�
 | Sonniss GDC 2017 | Bundle GDC 2017 de Sonniss : FX professionnels (impacts, whooshes, ambiances, mécanique, science-fiction, foley…). Téléchargé directement depuis sonniss.com. | Usage perso — Licence Sonniss GDC : libre de droits dans tes propres projets, redistribution des sons interdite | 19.2 Go | à activer |
 | Sonniss GDC 2016 | Bundle GDC 2016 de Sonniss : FX professionnels (impacts, whooshes, ambiances, mécanique, science-fiction, foley…). Téléchargé directement depuis sonniss.com. | Usage perso — Licence Sonniss GDC : libre de droits dans tes propres projets, redistribution des sons interdite | 12.9 Go | à activer |
 | Sonniss GDC 2015 | Bundle GDC 2015 de Sonniss : FX professionnels (impacts, whooshes, ambiances, mécanique, science-fiction, foley…). Téléchargé directement depuis sonniss.com. | Usage perso — Licence Sonniss GDC : libre de droits dans tes propres projets, redistribution des sons interdite | 9.0 Go | à activer |
-| Freesound CC0 | Sélection de sons CC0 de Freesound (FX, percussions, synthés, instruments), sans boucles. Demande ta clé Freesound gratuite. | CC0 1.0 (domaine public) | 150 Mo | oui |
+| Freesound CC0 | Sélection de sons CC0 de Freesound (FX, percussions, synthés, instruments), sans boucles. Demande ta clé Freesound gratuite. Extraits compressés (MP3) : désactivée par défaut, la qualité est en dessous des autres banques. | CC0 1.0 (domaine public) | 150 Mo | avec une clé |
 
 ## Pour les développeurs
 

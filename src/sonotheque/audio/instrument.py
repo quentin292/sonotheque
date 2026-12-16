@@ -312,14 +312,44 @@ _DIRECTIVE_RE = re.compile(r'#define\s+(\$\w+)\s+(\S+)|#include\s+"([^"]+)"')
 _VAR_RE = re.compile(r"\$\w+")
 
 
+def aria_defines(root_dir: Path) -> dict[str, str]:
+    """Variables déclarées dans un fichier ARIA `*.bank.xml` (Karoryfer : `$sample_dir`…), cherché au-dessus du SFZ."""
+    out: dict[str, str] = {}
+    for folder in (root_dir, *list(root_dir.parents)[:2]):
+        try:
+            banks = sorted(folder.glob("*.bank.xml"))
+        except OSError:
+            continue
+        for bank in banks:
+            try:
+                text = bank.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            for name, value in re.findall(r'<Define\s+name="(\$\w+)"\s+value="([^"]*)"', text, flags=re.I):
+                out.setdefault(name, value)
+        if out:
+            break
+    return out
+
+
 def preprocess_sfz(text: str, root_dir: Path, defines: dict[str, str] | None = None, depth: int = 0) -> str:
     """Applique #define et #include (chemins relatifs au dossier du fichier .sfz principal)."""
-    defines = {} if defines is None else defines
+    defines = aria_defines(root_dir) if defines is None else defines
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
     text = re.sub(r"//[^\n]*", "", text)
 
+    def var(m: re.Match) -> str:
+        name = m.group(0)
+        if name in defines:
+            return defines[name]
+        # « $ART_$DYN » : la variable est le plus long nom défini au début (« $ART »), le reste est du texte.
+        for cut in range(len(name) - 1, 1, -1):
+            if name[:cut] in defines:
+                return defines[name[:cut]] + name[cut:]
+        return name
+
     def subst(chunk: str) -> str:
-        return _VAR_RE.sub(lambda m: defines.get(m.group(0), m.group(0)), chunk)
+        return _VAR_RE.sub(var, chunk)
 
     out, pos = [], 0
     for m in _DIRECTIVE_RE.finditer(text):
@@ -388,7 +418,9 @@ def parse_sfz(text: str, root_dir: Path | None = None, all_regions: bool = False
         if header == "region":
             region = {**levels["global"], **levels["master"], **levels["group"], **ops}
             region["_default_path"] = levels["control"].get("default_path", "")
-            if all_regions or _region_active(region, _cc_defaults(levels["control"])):
+            cc = _cc_defaults(levels["control"])
+            region["_cc"] = ",".join(f"{k}:{v:g}" for k, v in cc.items())
+            if all_regions or _region_active(region, cc):
                 regions.append(region)
         elif header in levels:
             levels[header] = ops
@@ -438,7 +470,21 @@ def load_sfz(path: Path) -> Instrument:
             lokey = note("lokey", key if key >= 0 else 0)
             hikey = note("hikey", key if key >= 0 else 127)
             center = note("pitch_keycenter", key if key >= 0 else 60)
+            cc = {int(k): float(v) for k, v in (kv.split(":") for kv in r.get("_cc", "").split(",") if kv)}
             cents = float(r.get("tune", 0)) + 100 * float(r.get("transpose", 0))
+            amp = float(r.get("amplitude", 100)) / 100
+            for k, v in r.items():
+                # Réglages pilotés par un contrôleur MIDI, à sa valeur de départ (set_ccN).
+                m = re.fullmatch(r"(tune|pitch|amplitude)_(?:on)?cc(\d+)", k)
+                if m:
+                    try:
+                        depth = float(v) * cc.get(int(m.group(2)), 0.0) / 127
+                    except ValueError:
+                        continue
+                    if m.group(1) == "amplitude":
+                        amp *= depth / 100
+                    else:
+                        cents += depth
             offset = int(r.get("offset", 0))
             end = min(frames, int(r["end"]) + 1) if "end" in r else frames
             if end - offset < 2:
@@ -463,7 +509,7 @@ def load_sfz(path: Path) -> Instrument:
                 lovel=max(1, int(r.get("lovel", 1))),
                 hivel=int(r.get("hivel", 127)),
                 loop=loop,
-                gain=10 ** (float(r.get("volume", 0)) / 20),
+                gain=10 ** (float(r.get("volume", 0)) / 20) * amp,
                 pan=max(-1.0, min(1.0, float(r.get("pan", 0)) / 100)),
                 release=float(np.clip(float(r.get("ampeg_release", DEFAULT_RELEASE)), 0.03, 4.0)),
             )

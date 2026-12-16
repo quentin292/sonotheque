@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sonotheque"
+description = "Moteur de recherche intelligent de sons, instruments et FX, compatible FL Studio"
+requires-python = ">=3.12"
+dynamic = ["version"]
+dependencies = [
+    "PySide6-Essentials>=6.8",
+    "velopack==1.2.161",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pyinstaller>=6.10"]
+
+[project.gui-scripts]
+sonotheque = "sonotheque.__main__:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "sonotheque.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

@@ -1,0 +1,87 @@
+name: Publier une version
+
+# Déclenché par un tag vX.Y.Z : construit l'application Windows, crée
+# l'installateur et la mise à jour (complète + différentielle) avec Velopack,
+# puis les publie dans les Releases GitHub. Les applications installées
+# les détectent et se mettent à jour seules.
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version à publier (ex. 0.2.0)"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  VPK_VERSION: "1.2.161"
+  PACK_ID: Sonotheque
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Déterminer la version
+        run: |
+          if [ -n "${{ github.event.inputs.version }}" ]; then V="${{ github.event.inputs.version }}"; else V="${GITHUB_REF_NAME#v}"; fi
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          sed -i "s/^__version__ = .*/__version__ = \"$V\"/" src/sonotheque/__init__.py
+          grep __version__ src/sonotheque/__init__.py
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer les dépendances
+        run: python -m pip install -e ".[dev]"
+
+      - name: Tests
+        run: python -m pytest -q
+        env:
+          QT_QPA_PLATFORM: offscreen
+
+      - name: Construire l'exécutable
+        run: >
+          pyinstaller --noconfirm --clean --windowed
+          --name "$PACK_ID"
+          --paths src
+          --collect-all velopack
+          packaging/launcher.py
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Installer Velopack (vpk)
+        run: dotnet tool install -g vpk --version "$VPK_VERSION"
+
+      - name: Récupérer la version précédente (pour la mise à jour différentielle)
+        continue-on-error: true
+        run: vpk download github --repoUrl "https://github.com/${{ github.repository }}" --token "${{ secrets.GITHUB_TOKEN }}"
+
+      - name: Créer l'installateur et le paquet de mise à jour
+        run: >
+          vpk pack
+          --packId "$PACK_ID"
+          --packVersion "$VERSION"
+          --packDir "dist/$PACK_ID"
+          --mainExe "$PACK_ID.exe"
+          --packTitle "Sonothèque"
+          --packAuthors "Quentin"
+
+      - name: Publier sur GitHub Releases
+        run: >
+          vpk upload github
+          --repoUrl "https://github.com/${{ github.repository }}"
+          --token "${{ secrets.GITHUB_TOKEN }}"
+          --publish
+          --releaseName "Sonothèque $VERSION"
+          --tag "v$VERSION"

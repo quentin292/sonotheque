@@ -326,3 +326,4 @@ def test_bouton_vers_fl_studio(window):
     from sonotheque.ui.fl import fl_target
 
     assert fl_target("a.sf2") == "Fruity SoundFont Player" and fl_target("b.sfz") == "DirectWave"
+    QGuiApplication.clipboard().clear()  # presse-papiers vidé avant la fermeture de Qt (plateforme de test)

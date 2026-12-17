@@ -984,7 +984,7 @@
   {
    "id": "freesound-cc0",
    "name": "Freesound CC0",
-   "description": "Sélection de sons CC0 de Freesound (FX, percussions, synthés, instruments), sans boucles. Demande ta clé Freesound gratuite. Extraits compressés (MP3) : désactivée par défaut, la qualité est en dessous des autres banques.",
+   "description": "Sons CC0 de Freesound ciblés sur chaque catégorie (pads, orgues, violons, violoncelles, arpèges, basses…), moins de 10 s. Demande ta clé Freesound gratuite. Chaque son passe au même tri que le reste de la bibliothèque sur ton PC.",
    "author": "Communauté Freesound (auteurs dans credits.csv)",
    "url": "",
    "archive": "freesound",
@@ -996,154 +996,214 @@
    "credit": "",
    "sound_type": null,
    "family": null,
-   "version": "1",
+   "version": "2",
    "curation": "notes",
    "default_enabled": false,
    "personal": false,
    "queries": [
     [
-     "FX/Risers",
+     "FX/Riser",
      "riser"
     ],
     [
-     "FX/Risers",
+     "FX/Riser",
      "uplifter"
     ],
     [
-     "FX/Downlifters",
+     "FX/Downlifter",
      "downlifter"
     ],
     [
-     "FX/Impacts",
+     "FX/Impact",
      "impact"
     ],
     [
-     "FX/Impacts",
+     "FX/Bass Drop",
      "sub drop"
     ],
     [
-     "FX/Impacts",
+     "FX/Cinematic FX",
      "braam"
     ],
     [
-     "FX/Whooshes",
+     "FX/Whoosh",
      "whoosh"
     ],
     [
-     "FX/Sweeps",
+     "FX/Sweep",
      "sweep"
     ],
     [
-     "FX/Reverses",
+     "FX/Reverse",
      "reverse cymbal"
     ],
     [
-     "FX/Glitches",
+     "FX/Glitch",
      "glitch"
     ],
     [
-     "FX/Tape stops",
+     "FX/Stutter",
+     "stutter"
+    ],
+    [
+     "FX/Transition",
      "tape stop"
     ],
     [
-     "FX/Lasers",
-     "laser zap"
+     "FX/Noise FX",
+     "white noise sweep"
     ],
     [
-     "Textures/Drones",
-     "drone"
+     "FX/Industrial FX",
+     "metal hit"
     ],
     [
-     "Textures/Bruits",
-     "noise texture"
-    ],
-    [
-     "Ambiances",
-     "atmosphere ambience"
-    ],
-    [
-     "Percussions/Kicks",
+     "Drums/Kick",
      "kick drum one shot"
     ],
     [
-     "Percussions/Snares",
+     "Drums/Snare",
      "snare one shot"
     ],
     [
-     "Percussions/Claps",
+     "Drums/Clap",
      "clap"
     ],
     [
-     "Percussions/Hi-hats",
-     "hi-hat"
+     "Drums/Closed Hi-Hat",
+     "closed hi-hat"
     ],
     [
-     "Percussions/Cymbales",
+     "Drums/Open Hi-Hat",
+     "open hi-hat"
+    ],
+    [
+     "Drums/Ride",
+     "ride cymbal"
+    ],
+    [
+     "Drums/Crash",
      "crash cymbal"
     ],
     [
-     "Percussions/Toms",
+     "Drums/Tom",
      "tom drum"
     ],
     [
-     "Percussions/Shakers",
+     "Drums/Rimshot",
+     "rimshot"
+    ],
+    [
+     "Drums/Shaker",
      "shaker"
     ],
     [
-     "Percussions/Percussions diverses",
+     "Drums/Tambourine",
+     "tambourine"
+    ],
+    [
+     "Drums/Percussion",
      "percussion hit"
     ],
     [
-     "Basses/808",
+     "Bass/808",
      "808 bass"
     ],
     [
-     "Basses",
+     "Bass/Sub Bass",
+     "sub bass"
+    ],
+    [
+     "Bass/Reese Bass",
+     "reese bass"
+    ],
+    [
+     "Bass/FM Bass",
+     "fm bass"
+    ],
+    [
+     "Bass/Analog Bass",
+     "analog bass synth"
+    ],
+    [
+     "Bass/Synth Bass",
      "bass synth one shot"
     ],
     [
-     "Synthés/Stabs",
-     "synth stab"
-    ],
-    [
-     "Plucks",
-     "pluck synth"
-    ],
-    [
-     "Pads",
+     "Synth/Pad",
      "synth pad"
     ],
     [
-     "Leads",
+     "Synth/Pad",
+     "ambient pad chord"
+    ],
+    [
+     "Synth/Lead",
      "lead synth"
     ],
     [
-     "Voix/Vocal chops",
-     "vocal chop"
+     "Synth/Pluck",
+     "pluck synth"
     ],
     [
-     "Keys/Pianos",
+     "Synth/Arpeggio",
+     "arpeggio synth"
+    ],
+    [
+     "Synth/Synth Chord",
+     "synth chord stab"
+    ],
+    [
+     "Synth/Synth Keys",
+     "synth keys"
+    ],
+    [
+     "Instruments/Piano",
      "piano note"
     ],
     [
-     "Keys/Orgues",
+     "Instruments/Electric Piano",
+     "rhodes"
+    ],
+    [
+     "Instruments/Organ",
      "organ chord"
     ],
     [
-     "Guitares",
-     "guitar note"
+     "Instruments/Organ",
+     "organ note"
     ],
     [
-     "Instruments orchestraux/Cordes",
+     "Instruments/Violin",
+     "violin note"
+    ],
+    [
+     "Instruments/Cello",
+     "cello note"
+    ],
+    [
+     "Instruments/Strings",
      "strings staccato"
     ],
     [
-     "Instruments orchestraux/Cuivres",
+     "Instruments/Brass",
      "brass hit"
     ],
     [
-     "Instruments orchestraux/Bois",
+     "Instruments/Woodwinds",
      "flute note"
+    ],
+    [
+     "Instruments/Guitar",
+     "guitar note"
+    ],
+    [
+     "Vocals/Vocal Chop",
+     "vocal chop"
+    ],
+    [
+     "Vocals/Vocal One-Shot",
+     "vocal one shot"
     ]
    ]
   }

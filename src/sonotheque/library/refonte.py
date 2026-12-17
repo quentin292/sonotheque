@@ -355,7 +355,8 @@ def declared_label(it: Item) -> str | None:
     if parts and parts[0] == "_Sonotheque":
         # Rendus de kits : le nom vient de la définition de l'instrument (« Kit - Snare »).
         return name_hint(Path(it.rel).stem) or it.declared
-    return name_hint(" ".join(parts[:-1])) or it.declared
+    exact = [p for p in parts[:-1] if p in FAMILY_OF]  # dossier déjà nommé selon la taxonomie (Freesound)
+    return exact[-1] if exact else name_hint(" ".join(parts[:-1])) or it.declared
 
 
 def classify(items: list[Item], analyses: dict[Path, tuple[dict, np.ndarray | None, np.ndarray | None]]) -> None:

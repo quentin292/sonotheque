@@ -148,7 +148,7 @@ def test_import_d_instruments_sans_les_echantillons_du_sfz(tmp_path, sf2, sfz, c
     rows = {r["name"]: r for r in conn.execute("SELECT * FROM sounds")}
     assert set(rows) == {"Grand Piano", "Strings"}, "les échantillons d'un SFZ ne sont pas importés un par un"
     assert rows["Grand Piano"]["audio_format"] == "sf2" and rows["Grand Piano"]["family"] == "instrument"
-    assert "Pianos" in {r[0] for r in conn.execute("SELECT category FROM sound_categories WHERE sound_id = ?", (rows["Grand Piano"]["id"],))}
+    assert "Piano" in {r[0] for r in conn.execute("SELECT category FROM sound_categories WHERE sound_id = ?", (rows["Grand Piano"]["id"],))}
     assert rows["Strings"]["duration_s"] == pytest.approx(2.5, abs=0.01)
     assert report.failed == 0
 

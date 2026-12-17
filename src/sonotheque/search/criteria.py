@@ -10,33 +10,18 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass, field
 
-from sonotheque.search.categories import ALL_CATEGORIES, CATEGORY_TREE, expand
-
-# Critères subjectifs (caractère, ambiance, genre) supprimés lors de la refonte : ils provoquaient trop
-# d'erreurs. Les tuples restent (vides) pour relire les anciennes recherches enregistrées sans erreur.
-TRAITS: tuple[str, ...] = ()
-MOODS: tuple[str, ...] = ()
-GENRES: tuple[str, ...] = ()
+from sonotheque.library.taxonomy import LEGACY
+from sonotheque.search.categories import ALL_CATEGORIES, CATEGORY_TREE
 
 # Catégories et sous-catégories (voir search/categories.py)
 SOUND_TYPES: tuple[str, ...] = ALL_CATEGORIES
 TOP_TYPES: tuple[str, ...] = tuple(CATEGORY_TREE)
 
-# « FX » sélectionne toute la famille des effets.
-FX_TYPES: frozenset[str] = frozenset(expand({"FX"}))
-
-USAGES: tuple[str, ...] = ("intro", "build-up", "break", "drop", "transition", "outro")
-EVOLUTIONS: tuple[str, ...] = ("montée", "descente", "impact", "texture", "stable")
-
-
+# Uniquement des informations techniques objectives (les critères subjectifs ont été retirés à la refonte).
 TECH_LABELS: dict[str, str] = {
     "duration_min": "Durée min.", "duration_max": "Durée max.", "bpm_min": "Tempo min.", "bpm_max": "Tempo max.",
-    "musical_key": "Tonalité", "freq_band": "Fréquence", "synthesis": "Synthèse", "polyphony": "Mono / Poly",
-    "audio_format": "Format", "has_effects": "Effets", "articulation": "Articulation", "evolution": "Fonction",
-    "usage": "Usage", "sample_rate": "Fréquence d'échantillonnage",
+    "musical_key": "Tonalité", "audio_format": "Format", "sample_rate": "Fréquence d'échantillonnage",
 }
-# Filtres proposés dans l'interface : uniquement des informations techniques objectives.
-OBJECTIVE_FILTERS: tuple[str, ...] = ("duration_min", "duration_max", "bpm_min", "bpm_max", "musical_key", "audio_format", "sample_rate")
 
 
 def _fmt_tech(key: str, value: object) -> str:
@@ -44,13 +29,9 @@ def _fmt_tech(key: str, value: object) -> str:
         return f"{value:g} s"
     if key.startswith("bpm"):
         return f"{value:g} BPM"
-    if key == "has_effects":
-        return "avec" if value else "sans"
+    if key == "sample_rate":
+        return f"{value} Hz"
     return str(value)
-
-
-def clamp_slider(value: int | float) -> int:
-    return int(min(10, max(1, round(value))))
 
 
 @dataclass
@@ -62,14 +43,7 @@ class TechnicalFilters:
     bpm_min: float | None = None
     bpm_max: float | None = None
     musical_key: str | None = None
-    freq_band: str | None = None
-    synthesis: str | None = None
-    polyphony: str | None = None
     audio_format: str | None = None
-    has_effects: bool | None = None
-    articulation: str | None = None
-    evolution: str | None = None   # surtout pour les FX
-    usage: str | None = None       # surtout pour les FX
     sample_rate: int | None = None  # Hz
 
     def active(self) -> dict[str, object]:
@@ -79,22 +53,10 @@ class TechnicalFilters:
 @dataclass
 class SearchCriteria:
     text: str = ""
-    sliders: dict[str, int] = field(default_factory=dict)
-    moods: set[str] = field(default_factory=set)
-    genres: set[str] = field(default_factory=set)
     types: set[str] = field(default_factory=set)
     technical: TechnicalFilters = field(default_factory=TechnicalFilters)
 
     # --- Modification ---------------------------------------------------
-    def set_slider(self, trait: str, value: int | None) -> None:
-        """Règle un curseur ; None le remet en neutre."""
-        if trait not in TRAITS:
-            raise KeyError(trait)
-        if value is None:
-            self.sliders.pop(trait, None)
-        else:
-            self.sliders[trait] = clamp_slider(value)
-
     @staticmethod
     def _toggle(selection: set[str], allowed: tuple[str, ...], value: str) -> bool:
         if value not in allowed:
@@ -105,50 +67,32 @@ class SearchCriteria:
         selection.add(value)
         return True
 
-    def toggle_mood(self, mood: str) -> bool:
-        return self._toggle(self.moods, MOODS, mood)
-
-    def toggle_genre(self, genre: str) -> bool:
-        return self._toggle(self.genres, GENRES, genre)
-
     def toggle_type(self, sound_type: str) -> bool:
         return self._toggle(self.types, SOUND_TYPES, sound_type)
 
     def reset(self) -> None:
         self.text = ""
-        self.sliders.clear()
-        self.moods.clear()
-        self.genres.clear()
         self.types.clear()
         self.technical = TechnicalFilters()
 
     # --- Lecture --------------------------------------------------------
-    @property
-    def is_fx(self) -> bool:
-        """Vrai si la recherche porte sur des FX : l'interface affiche alors les critères propres aux FX."""
-        return bool(self.types & FX_TYPES)
-
     def is_empty(self) -> bool:
-        return not (self.text.strip() or self.sliders or self.moods or self.genres or self.types or self.technical.active())
+        return not (self.text.strip() or self.types or self.technical.active())
 
     def active_labels(self) -> list[str]:
         """Critères actifs, tels qu'affichés dans la ligne « Critères actifs »."""
         labels: list[str] = []
         if self.text.strip():
             labels.append(f"« {self.text.strip()} »")
-        labels += sorted(self.types) + sorted(self.moods) + sorted(self.genres)
-        labels += [f"{t} {v}/10" for t, v in self.sliders.items()]
+        labels += sorted(self.types)
         labels += [f"{TECH_LABELS[k]} : {_fmt_tech(k, v)}" for k, v in self.technical.active().items()]
         return labels
 
     # --- Sérialisation --------------------------------------------------
     def to_json(self) -> str:
         data = {
-            "version": 1,
+            "version": 2,
             "text": self.text,
-            "sliders": dict(sorted(self.sliders.items())),
-            "moods": sorted(self.moods),
-            "genres": sorted(self.genres),
             "types": sorted(self.types),
             "technical": self.technical.active(),
         }
@@ -160,9 +104,7 @@ class SearchCriteria:
         fields = TechnicalFilters.__dataclass_fields__
         return cls(
             text=data.get("text", ""),
-            sliders={t: clamp_slider(v) for t, v in data.get("sliders", {}).items() if t in TRAITS},
-            moods={m for m in data.get("moods", []) if m in MOODS},
-            genres={g for g in data.get("genres", []) if g in GENRES},
-            types={t for t in data.get("types", []) if t in SOUND_TYPES},
+            # Anciennes recherches : catégories renommées à la refonte, critères subjectifs ignorés.
+            types={LEGACY.get(t, t) for t in data.get("types", [])} & set(SOUND_TYPES),
             technical=TechnicalFilters(**{k: v for k, v in data.get("technical", {}).items() if k in fields}),
         )

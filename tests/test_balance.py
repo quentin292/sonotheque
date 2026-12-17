@@ -4,7 +4,6 @@ import numpy as np
 import soundfile as sf
 
 from sonotheque.library import packs
-from sonotheque.library.balance import rebalance
 from sonotheque.library.importer import import_folder
 from sonotheque.library.selection import pick, select
 
@@ -30,27 +29,6 @@ def test_plus_de_loops_ni_de_sons_longs(tmp_path):
     tone(tmp_path / "Beats/Drum Beat 128 BPM.wav", 100, 4.0)
     kept = sorted(p.name for p in select(tmp_path))
     assert kept == ["Impact Big.wav"]
-
-
-def test_doublons_audio_et_equilibre_par_theme(tmp_path, conn):
-    root = tmp_path / "banques"
-    folder = root / "demo"
-    # 6 kicks quasi identiques, 3 kicks vraiment différents, 40 FX tous différents
-    for i in range(6):
-        tone(folder / f"Kicks/Kick Same {i}.wav", 55, 0.5, seed=i, noise=0.001)
-    tone(folder / "Kicks/Kick Long.wav", 45, 1.5, decay=0.9)
-    tone(folder / "Kicks/Kick Click.wav", 70, 0.3, noise=0.8, decay=0.05)
-    tone(folder / "Kicks/Kick High.wav", 180, 0.4, decay=0.1)
-    for i in range(40):
-        tone(folder / f"FX/Impact {i}.wav", 60 + 37 * i, 0.3 + 0.07 * i, noise=(i % 7) / 7, seed=100 + i, decay=0.05 + 0.04 * i)
-    import_folder(conn, folder, analyse=False)
-    kept = rebalance(conn, root, cap=25)
-    names = {r[0] for r in conn.execute("SELECT name FROM sounds")}
-    same = [n for n in names if n.startswith("Kick Same")]
-    assert len(same) == 1  # les quasi-doublons sont retirés
-    assert {"Kick Long", "Kick Click", "Kick High"} <= names
-    assert kept["FX"] <= 25 and kept["Percussions"] == 4
-    assert all((folder / "Kicks" / f"Kick Same {i}.wav").exists() for i in range(6))  # fichiers gardés
 
 
 def test_tout_supprimer_puis_verifier(tmp_path, conn):

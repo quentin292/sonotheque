@@ -39,6 +39,7 @@ from sonotheque.audio.player import Player, PlayerUnavailable
 from sonotheque.library import curation, db, packs
 from sonotheque.library.favorites import CollectionError, Collections, Favorites
 from sonotheque.library.importer import import_folder
+from sonotheque.library.taxonomy import FAMILY_OF, is_melodic
 from sonotheque.search.categories import CATEGORY_TREE, expand, with_parents
 from sonotheque.search.engine import load_profiles
 from sonotheque.search.saved import SavedSearches, SavedSearchError
@@ -819,7 +820,7 @@ class MainWindow(QMainWindow):
         meta = []
         if dur is not None:
             meta.append(f"{dur:.2f} s")
-        for v in (profile.bpm and f"{profile.bpm:g} BPM", profile.evolution, profile.freq_band, profile.audio_format and profile.audio_format.upper()):
+        for v in (profile.bpm and f"{profile.bpm:g} BPM", profile.musical_key, profile.audio_format and profile.audio_format.upper()):
             if v:
                 meta.append(v)
         self.insp_title.setText(row.name)
@@ -831,17 +832,9 @@ class MainWindow(QMainWindow):
             self._waveform_pending = path
         cats = self._categories_text(row.sound_id)
         self.insp_meta.setText(("Catégories : " + cats + "\n" if cats else "Catégorie inconnue\n") + " · ".join(meta))
-        if profile.traits:
-            lines = []
-            for trait, (value, conf) in sorted(profile.traits.items()):
-                margin = round(2 * (1 - conf))
-                lines.append(f"{trait} : <b>{value:.0f}</b>" + (f" ±{margin}" if margin else ""))
-            self.insp_traits.setText("<br>".join(lines) + "<br><span style='color:#9ba5ab'>Estimations automatiques (± = incertitude).</span>")
-        else:
-            self.insp_traits.setText("<span style='color:#9ba5ab'>Caractéristiques pas encore estimées.</span>")
+        self.insp_traits.setText(self._technical_text(row.sound_id))
         self.insp_why.setText(row.why)
-        genres = ", ".join(sorted(profile.genres)) or "—"
-        self.insp_origin.setText(f"Genres : {genres}\nSource : {src or '—'}\nLicence : {lic or 'Droits non vérifiés'}\nFichier : {path}")
+        self.insp_origin.setText(f"Source : {src or '—'}\nLicence : {lic or 'Droits non vérifiés'}\nFichier : {path}")
         cols = [c.name for c in self.collections.of_sound(row.sound_id)]
         self.insp_collections.setText("Collections : " + (", ".join(cols) if cols else "aucune"))
         fav = self.favorites.contains(row.sound_id)
@@ -998,6 +991,28 @@ class MainWindow(QMainWindow):
         self.resize(w, h)
         self.move(screen.x() + (screen.width() - w) // 2, screen.y() + (screen.height() - h) // 2)
 
+    def _technical_text(self, sound_id: int) -> str:
+        """Infos objectives : format, fréquence, canaux, statut du classement à l'écoute."""
+        r = self.conn.execute(
+            "SELECT sample_rate, channels, bit_depth, status, candidates, original_path FROM sound_meta WHERE sound_id = ?",
+            (sound_id,),
+        ).fetchone()
+        if r is None:
+            return "<span style='color:#9ba5ab'>Infos techniques détaillées après la refonte de la bibliothèque.</span>"
+        parts = []
+        if r[0]:
+            parts.append(f"{r[0]} Hz")
+        if r[1]:
+            parts.append("mono" if r[1] == 1 else "stéréo" if r[1] == 2 else f"{r[1]} canaux")
+        if r[2]:
+            parts.append(f"{r[2]} bits")
+        lines = [" · ".join(parts)] if parts else []
+        if r[3] == "à vérifier":
+            lines.append(f"<b>À vérifier</b> : hésitation entre {html.escape(r[4] or '?')}")
+        elif r[3]:
+            lines.append(f"Classement à l'écoute : {html.escape(r[3])}")
+        return "<br>".join(lines)
+
     def apply_appearance(self) -> None:
         prefs.apply_appearance(QApplication.instance())
         self.refresh_sidebar()
@@ -1005,17 +1020,15 @@ class MainWindow(QMainWindow):
         self.keys.piano.update()
         self.waveform.update()
 
-    MELODIC = frozenset(
-        {"Basses", "Leads", "Pads", "Plucks", "Keys", "Arpeggios", "Synthés", "Voix", "Guitares", "Instruments orchestraux"}
-    )
-
     def _is_melodic(self, sound_id: int) -> bool:
-        """Son à jouer sur Do 5 : mélodique, ni percussion, ni FX, ni boucle."""
+        """Son à jouer sur Do 5 : basse, synthé, instrument ou voix ; jamais une percussion ni un FX."""
         p = self.by_id.get(sound_id)
         if p is None or not prefs.preview_on_c5():
             return False
-        cats = with_parents(sound_categories(p))
-        return bool(cats & self.MELODIC) and not cats & {"Percussions", "FX", "Boucles", "Textures", "Ambiances"}
+        cats = sound_categories(p)
+        if any(FAMILY_OF.get(c) in ("Drums & Percussions", "FX") for c in cats):
+            return False
+        return any(is_melodic(c) for c in cats)
 
     def storage_summary(self) -> dict:
         from sonotheque.analysis import clap
@@ -1279,7 +1292,7 @@ class MainWindow(QMainWindow):
         self.banks_bar.show()
 
     def _on_bank_done(self, name: str, count: int) -> None:
-        self.statusBar().showMessage(f"Banque « {name} » ajoutée : {count} sons.", 8000)
+        self.statusBar().showMessage(f"{name} : {count} sons triés et rangés.", 8000)
         self.reload_library()
 
     def _on_banks_finished(self, errors) -> None:

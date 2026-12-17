@@ -4,7 +4,7 @@ import numpy as np
 import soundfile as sf
 
 from sonotheque.analysis.basic import analyse
-from sonotheque.library.importer import guess_bpm, guess_categories, guess_genres, guess_type, import_folder
+from sonotheque.library.importer import guess_bpm, guess_categories, guess_type, import_folder
 from sonotheque.search.criteria import SearchCriteria
 from sonotheque.search.engine import search
 
@@ -28,14 +28,13 @@ def pad(seconds=6.0):
 
 
 def test_deductions_depuis_le_nom():
-    assert guess_type(Path("Packs/Hard Techno FX/Risers/Dark_Rise_01.wav")) == "Risers"
-    assert guess_type(Path("Packs/Basses/Reese 128bpm.wav")) == "Reese"
-    assert guess_categories(Path("FX/Reverse Crash 02.wav")) == ["Cymbales", "Reverses"]
-    assert guess_categories(Path("Loops/Techno Drum Loop 130bpm.wav")) == ["Boucles de batterie"]
-    assert guess_categories(Path("Kits/Kicks/BD_01.wav")) == ["Kicks"]  # d'après le dossier
+    assert guess_type(Path("Packs/Hard Techno FX/Risers/Dark_Rise_01.wav")) == "Riser"
+    assert guess_categories(Path("Packs/Basses/Reese 128bpm.wav")) == ["Reese Bass", "Bass"]
+    assert guess_categories(Path("FX/Reverse Crash 02.wav")) == ["Reverse", "FX"]  # le plus précis d'abord
+    assert guess_categories(Path("Loops/Techno Drum Loop 130bpm.wav")) == []
+    assert guess_categories(Path("Kits/Kicks/BD_01.wav")) == ["Kick", "Drums & Percussions"]  # d'après le dossier
     assert guess_type(Path("808 Long Dist.wav")) == "808"
-    assert guess_type(Path("Packs/Harp/notes.wav")) is None  # « harp » n'est pas « arp »
-    assert guess_genres(Path("Hard Techno Vol 2/kick.wav")) == {"Hard Techno"}
+    assert guess_type(Path("Packs/Harp/notes.wav")) == "Orchestral Instruments"  # « harp » n'est pas « arp »
     assert guess_bpm(Path("Loop_Acid_132BPM_Fmin.wav")) == 132.0
 
 
@@ -44,11 +43,7 @@ def test_analyse_enveloppes():
     imp = analyse(impact(), SR)
     assert imp.evolution == "impact" and imp.articulation == "percussif"
     assert imp.freq_band in ("sub", "grave")
-    a_pad, a_noise = analyse(pad(), SR), analyse(riser(), SR)
-    assert a_noise.traits["Luminosité"][0] > a_pad.traits["Luminosité"][0]
-    for value, conf in a_pad.traits.values():
-        assert 1 <= value <= 10 and 0 < conf < 1
-    assert analyse(np.zeros(SR, dtype=np.float32), SR).traits == {}  # silence : rien d'inventé
+    assert analyse(np.zeros(SR, dtype=np.float32), SR).evolution is None  # silence : rien d'inventé
 
 
 def test_import_dossier_et_recherche(conn, tmp_path):
@@ -68,12 +63,9 @@ def test_import_dossier_et_recherche(conn, tmp_path):
     assert (again.added, again.updated) == (0, 3)  # pas de doublon
 
     rows = {r["name"]: r for r in conn.execute("SELECT * FROM sounds")}
-    assert rows["Dark Riser"]["sound_type"] == "Risers" and rows["Dark Riser"]["evolution"] == "montée"
+    assert rows["Dark Riser"]["sound_type"] == "Riser" and rows["Dark Riser"]["evolution"] == "montée"
     assert rows["Soft Pad"]["audio_format"] == "flac"
     assert rows["Big Impact"]["license"] == "Droits non vérifiés"
 
-    c = SearchCriteria(types={"FX"})
-    c.technical.evolution = "montée"
-    assert [r.sound_id for r in search(conn, c)] == [rows["Dark Riser"]["id"]]
-    tech = SearchCriteria(genres={"Techno"})
-    assert all(r.score > 0.5 for r in search(conn, tech))
+    c = SearchCriteria(types={"Riser"})
+    assert [r.sound_id for r in search(conn, c)][0] == rows["Dark Riser"]["id"]

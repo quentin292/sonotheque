@@ -25,12 +25,8 @@ def load_profiles(
         where += f" AND id IN ({','.join('?' * len(ids))})"
         params = ids
 
-    traits: dict[int, dict[str, tuple[float, float]]] = defaultdict(dict)
-    for r in conn.execute("SELECT sound_id, trait, value, confidence FROM sound_traits"):
-        traits[r[0]][r[1]] = (r[2], r[3])
-    tags: dict[tuple[int, str], dict[str, float]] = defaultdict(dict)
-    for r in conn.execute("SELECT sound_id, kind, tag, weight FROM sound_tags"):
-        tags[(r[0], r[1])][r[2]] = r[3]
+    # Plus de traits ni d'étiquettes subjectives depuis la refonte : seules les infos techniques comptent.
+    rates = dict(conn.execute("SELECT sound_id, sample_rate FROM sound_meta WHERE sample_rate IS NOT NULL"))
 
     cats: dict[int, dict[str, float]] = defaultdict(dict)
     user: dict[int, dict[str, float]] = defaultdict(dict)
@@ -41,28 +37,18 @@ def load_profiles(
     profiles = []
     for r in conn.execute(f"SELECT * FROM sounds {where}", params):
         sid = r["id"]
-        moods, genres = tags.get((sid, "mood"), {}), tags.get((sid, "genre"), {})
         profiles.append(
             SoundProfile(
                 id=sid,
                 name=r["name"],
                 sound_type=r["sound_type"],
                 categories=cats.get(sid, {}),
-                traits=traits.get(sid, {}),
-                moods=moods,
-                genres=genres,
                 duration_s=r["duration_s"],
                 bpm=r["bpm"],
                 musical_key=r["musical_key"],
-                freq_band=r["freq_band"],
-                synthesis=r["synthesis"],
-                polyphony=r["polyphony"],
                 audio_format=r["audio_format"],
-                has_effects=None if r["has_effects"] is None else bool(r["has_effects"]),
-                articulation=r["articulation"],
-                evolution=r["evolution"],
-                usage=frozenset(u.strip() for u in (r["usage"] or "").split(",") if u.strip()),
-                keywords=" ".join([r["source"] or "", *moods, *genres, r["sound_type"] or ""]),
+                sample_rate=rates.get(sid),
+                keywords=" ".join([r["source"] or "", r["sound_type"] or "", *cats.get(sid, {})]),
             )
         )
     return profiles

@@ -126,6 +126,13 @@ class State:
     def is_current(self, pack: Pack) -> bool:
         from sonotheque.library.selection import CURATION_VERSION
 
+        done = self.data.get("triées", {}).get(pack.id)
+        if done is not None:
+            # Déjà triée : ses sons gardés sont dans la Bibliothèque, l'archive n'est plus nécessaire.
+            from sonotheque.library.refonte import load_manifest
+
+            m = load_manifest()
+            return done == "local" or pack.id not in m.get("packs", {}) or done == m.get("version")
         entry = self.installed(pack.id)
         return bool(
             entry
@@ -390,38 +397,26 @@ def sync(
     on_pack_done: Callable[[Pack, object], None] | None = None,
 ) -> list[tuple[Pack, str]]:
     """Installe et importe toutes les banques en attente. Renvoie les erreurs (banque, message)."""
-    from sonotheque.library import db
+    from sonotheque.library import db, refonte
 
-    from sonotheque.library.balance import BALANCE_VERSION, rebalance
-
+    root = root or banks_dir()
     state = State(root)
     full = packs is None  # catalogue complet : on peut retirer les banques qui n'y sont plus
     packs = load_catalogue() if packs is None else packs
     errors: list[tuple[Pack, str]] = []
-    changed = False
     conn = db.connect(db_path)  # connexion propre à ce fil
     try:
         if full and retire(conn, packs, root):
-            changed = True
             state = State(root)
         for pack in pending(packs, state):
             if should_stop and should_stop():
                 break
             try:
                 entry = state.installed(pack.id) or {}
-                folder = (root or banks_dir()) / pack.id
+                folder = root / pack.id
                 if entry.get("version") != pack.version or not entry.get("files") or not folder.exists():
-                    folder = install(pack, root, progress, should_stop)
+                    install(pack, root, progress, should_stop)
                     state.mark(pack, files=True, imported=False, installed_at=time.strftime("%Y-%m-%d %H:%M"))
-                report = import_pack(conn, pack, folder, progress, should_stop)
-                if should_stop and should_stop():
-                    break
-                from sonotheque.library.selection import CURATION_VERSION
-
-                state.mark(pack, imported=True, curation=CURATION_VERSION, sounds=report.added + report.updated)
-                changed = True
-                if on_pack_done:
-                    on_pack_done(pack, report)
             except PackError as exc:
                 if should_stop and should_stop():
                     break
@@ -430,15 +425,29 @@ def sync(
             except Exception as exc:  # noqa: BLE001 — une banque en échec ne bloque pas les autres
                 log.exception("Banque %s en échec", pack.id)
                 errors.append((pack, str(exc)))
-        if not (should_stop and should_stop()) and (changed or state.data.get("balance") != BALANCE_VERSION):
-            kept = rebalance(conn, root or banks_dir(), progress=progress, should_stop=should_stop)
-            if kept:
-                state.data["balance"] = BALANCE_VERSION
-                state.data["themes"] = kept
-                state.save()
+        if not (should_stop and should_stop()):
+            # Refonte NEXORA : chaque banque téléchargée passe au tri (sons gardés -> Bibliothèque, reste supprimé).
+            try:
+                totals = refonte.apply(conn, root, _encoder(), progress, should_stop, catalogue=packs)
+            except Exception as exc:  # noqa: BLE001
+                log.exception("Tri des banques en échec")
+                errors.append((Pack("tri", "Tri des banques", "", "", "", "generated", 0, "", "", "", ""), str(exc)))
+                totals = {}
+            if on_pack_done and totals:
+                on_pack_done(None, totals)
     finally:
         conn.close()
     return errors
+
+
+def _encoder():
+    """Modèle d'écoute CLAP s'il est installé (nécessaire pour trier les banques absentes de la liste de tri)."""
+    try:
+        from sonotheque.analysis import clap
+
+        return clap.ClapAudio() if clap.model_ready() else None
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def remove(pack_id: str, conn: sqlite3.Connection, root: Path | None = None) -> None:
@@ -484,8 +493,16 @@ def remove_all(conn: sqlite3.Connection, root: Path | None = None) -> int:
         if child.is_dir():
             shutil.rmtree(child, ignore_errors=True)
     (root / "empreintes.npz").unlink(missing_ok=True)
+    from sonotheque.library.refonte import library_dir
+
+    lib = library_dir(root)
+    lib_prefix = str(lib.resolve()) + os.sep
+    with conn:
+        removed += conn.execute("DELETE FROM sounds WHERE substr(path, 1, ?) = ?", (len(lib_prefix), lib_prefix)).rowcount
+    shutil.rmtree(lib, ignore_errors=True)
     state = State(root)
     state.data["installed"] = {}
+    state.data["triées"] = {}
     state.data.pop("balance", None)
     state.data["paused"] = True
     state.save()
@@ -505,11 +522,22 @@ def verify(root: Path | None = None, catalogue: list[Pack] | None = None, conn: 
     state = State(root)
     state.data["paused"] = False
     broken: list[Pack] = []
+    triees = state.data.setdefault("triées", {})
     for pack in catalogue:
         entry = state.installed(pack.id)
         if not entry:
             continue
         folder = root / pack.id
+        if pack.id in triees and not folder.exists():
+            # Banque déjà triée : on vérifie ses sons dans la Bibliothèque.
+            ok = conn is None or all(
+                os.path.exists(r[0]) for r in conn.execute("SELECT path FROM sounds WHERE source = ?", (pack.name,))
+            )
+            if not ok:
+                broken.append(pack)
+                triees.pop(pack.id, None)
+                state.data["installed"].pop(pack.id, None)
+            continue
         ok = folder.is_dir() and (folder / "pack.json").exists()
         if ok and conn is not None:
             prefix = str(folder.resolve()) + os.sep

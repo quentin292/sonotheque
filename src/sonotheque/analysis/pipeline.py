@@ -101,6 +101,8 @@ def reclassify(conn: sqlite3.Connection, should_stop: Callable[[], bool] | None 
     ids, E = load_embeddings(conn)
     emb = dict(zip(ids, E))
     user = {sid for (sid,) in conn.execute("SELECT DISTINCT sound_id FROM sound_categories WHERE origin = 'utilisateur'")}
+    # Sons rangés par le tri de la bibliothèque : déjà classés à l'écoute, on ne refait pas le travail.
+    user |= {sid for (sid,) in conn.execute("SELECT sound_id FROM sound_meta WHERE original_path IS NOT NULL")}
     rows = conn.execute(
         "SELECT id, path FROM sounds WHERE removed_at IS NULL AND lower(path) NOT LIKE '%.sfz' AND lower(path) NOT LIKE '%.sf2'"
     ).fetchall()

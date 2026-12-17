@@ -20,6 +20,7 @@ meilleures hypothèses, plutôt que rangé au hasard.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from dataclasses import dataclass, field
 from functools import lru_cache
 
@@ -222,27 +223,32 @@ def compatible(sub: str, f: Features) -> bool | None:
 
 # ───────────────────────── indices tirés du nom ─────────────────────────
 
+# Du plus précis au plus général : « Sub Drop » est un Bass Drop avant d'être un Sub, « Reverse Cymbal »
+# un Reverse avant d'être une cymbale, « Chord Stab » un accord avant d'être un lead.
 NAME_HINTS: list[tuple[str, str]] = [
-    (r"\b808s?\b", "808"), (r"sub ?bass|\bsub\b", "Sub Bass"), (r"reese", "Reese Bass"), (r"acid|303", "Acid Bass"),
-    (r"\bfm ?bass", "FM Bass"), (r"kicks?\b|\bkd\b|\bbd\b|bassdrum", "Kick"), (r"snares?|\bsn\b", "Snare"),
-    (r"claps?\b", "Clap"), (r"(closed|cl|chh|tight).?(hi.?hat|hh|hat)|\bchh\b", "Closed Hi-Hat"),
-    (r"open.?(hi.?hat|hh|hat)|\bohh?\b", "Open Hi-Hat"), (r"\bride\b", "Ride"), (r"crash", "Crash"),
-    (r"cymbal|china|splash", "Cymbal"), (r"\btoms?\b|floor ?tom", "Tom"), (r"rim ?shot|side ?stick|\brim\b", "Rimshot"),
-    (r"shaker", "Shaker"), (r"tambourine|tamb", "Tambourine"), (r"\bfill\b", "Drum Fill"),
-    (r"conga|bongo|cowbell|djembe|cajon|darbouka|woodblock|clave|cabasa|perc", "Percussion"),
-    (r"hi.?hat|\bhh\b|\bhat\b", "Closed Hi-Hat"),
-    (r"\blead\b|supersaw", "Lead"), (r"pluck", "Pluck"), (r"\bpad\b", "Pad"), (r"arp", "Arpeggio"),
-    (r"chord", "Synth Chord"), (r"\bstab\b", "Synth One-Shot"), (r"drone|texture", "Synth Texture"),
+    (r"tape ?stop|transition", "Transition"), (r"sub ?drop|bass ?drop", "Bass Drop"), (r"reverse|\brev\b", "Reverse"),
+    (r"riser|uplifter|build ?up", "Riser"), (r"downlifter|downer", "Downlifter"), (r"impact|\bboom\b", "Impact"),
+    (r"sweep", "Sweep"), (r"whoosh|swoosh", "Whoosh"), (r"glitch", "Glitch"), (r"stutter", "Stutter"),
+    (r"braam|cinematic|cinematique", "Cinematic FX"),
+    (r"\b808s?\b", "808"), (r"reese", "Reese Bass"), (r"acid|303", "Acid Bass"), (r"\bfm ?bass", "FM Bass"),
+    (r"sub ?bass|\bsub\b", "Sub Bass"),
+    (r"kicks?\b|\bkd\b|\bbd\b|bassdrum", "Kick"), (r"rim ?shot|side ?stick|\brim\b", "Rimshot"),
+    (r"snares?|\bsn\b", "Snare"), (r"claps?\b", "Clap"),
+    (r"(closed|cl|chh|tight).?(hi.?hat|hh|hat)|\bchh\b", "Closed Hi-Hat"),
+    (r"open.?(hi.?hat|hh|hat)|(hi.?hat|hh|hat).?open|\bohh\b", "Open Hi-Hat"), (r"\bride\b", "Ride"), (r"crash", "Crash"),
+    (r"cymbal|china|splash", "Cymbal"), (r"\btoms?\b|floor ?tom", "Tom"),
+    (r"shaker|maraca", "Shaker"), (r"tambourine|\btamb\b", "Tambourine"), (r"\bfill\b", "Drum Fill"),
+    (r"conga|bongo|cowbell|djembe|cajon|darbouka|woodblock|clave|cabasa|\bperc", "Percussion"),
+    (r"hi.?hat|\bhh\b|\bhats?\b", "Closed Hi-Hat"),
+    (r"chord", "Synth Chord"), (r"\bstabs?\b", "Synth One-Shot"), (r"pluck", "Pluck"), (r"\bpads?\b", "Pad"),
+    (r"\barp", "Arpeggio"), (r"\bleads?\b|supersaw", "Lead"), (r"drone|texture", "Synth Texture"),
     (r"rhodes|wurli|e.?piano|electric piano", "Electric Piano"), (r"piano", "Piano"), (r"organ", "Organ"),
     (r"violin|viola", "Violin"), (r"cello|contrabass|double ?bass", "Cello"), (r"strings?\b", "Strings"),
     (r"trumpet|trombone|tuba|horn|brass", "Brass"), (r"flute|clarinet|oboe|bassoon|sax|piccolo|pipes", "Woodwinds"),
     (r"bass ?guitar|jazz ?bass|p ?bass|slap", "Bass Guitar"), (r"guitar|banjo|ganjo|ukulele", "Guitar"),
-    (r"marimba|xylo|vibraphone|glock|celesta|bell", "Mallet Instruments"), (r"harp|timpani", "Orchestral Instruments"),
-    (r"riser|uplifter|build", "Riser"), (r"downlifter|downer|fall", "Downlifter"), (r"impact|boom|hit\b", "Impact"),
-    (r"sweep", "Sweep"), (r"whoosh|swoosh", "Whoosh"), (r"reverse|rev\b", "Reverse"), (r"glitch", "Glitch"),
-    (r"stutter", "Stutter"), (r"transition|tape ?stop", "Transition"), (r"noise", "Noise FX"),
-    (r"sub ?drop|bass ?drop", "Bass Drop"), (r"braam|cinematic", "Cinematic FX"), (r"metal|industrial", "Industrial FX"),
-    (r"vocal|vox|voice", "Vocal One-Shot"), (r"chop", "Vocal Chop"), (r"\bbass\b", "Synth Bass"),
+    (r"marimba|xylo|vibraphone|glock|celesta|\bbells?\b", "Mallet Instruments"), (r"harp|timpani", "Orchestral Instruments"),
+    (r"noise", "Noise FX"), (r"metal|industrial", "Industrial FX"),
+    (r"vocal|vox|voice", "Vocal One-Shot"), (r"\bchop", "Vocal Chop"), (r"\bbass\b", "Synth Bass"),
 ]
 _NAME_RE = [(re.compile(p, re.I), sub) for p, sub in NAME_HINTS]
 
@@ -272,8 +278,19 @@ class Identification:
 
 
 @lru_cache(maxsize=1)
+def _prompt_vectors() -> dict[str, np.ndarray]:
+    data = np.load(Path(__file__).with_name("prompts.npz"))
+    return {str(p): v for p, v in zip(data["prompts"], data["vectors"])}
+
+
+def _mean(prompts: tuple[str, ...]) -> np.ndarray:
+    vecs = _prompt_vectors()
+    v = np.mean([vecs[p] for p in prompts], axis=0)
+    return v / np.linalg.norm(v)
+
+
+@lru_cache(maxsize=1)
 def _type_matrix() -> tuple[list[str], np.ndarray, list[str], np.ndarray]:
-    from sonotheque.analysis.classify import _mean
     from sonotheque.analysis.labels import REJECT_PROMPTS, TYPE_PROMPTS
 
     subs = list(SUBCATEGORIES)
@@ -283,20 +300,65 @@ def _type_matrix() -> tuple[list[str], np.ndarray, list[str], np.ndarray]:
     return subs, T, rej, R
 
 
-TEMPERATURE = 0.02  # écart de similarité CLAP -> probabilités
-MIN_PROB = 0.35  # probabilité minimale de la sous-catégorie retenue
-MIN_MARGIN = 1.6  # rapport minimal entre la première et la deuxième hypothèse
+TEMPERATURE = 0.02  # écart de similarité CLAP -> probabilités (descriptions écrites)
+REF_TEMPERATURE = 0.03  # idem pour les sons de référence
+REF_K = 9  # nombre de références voisines consultées
+REF_WEIGHT = 0.7  # part des références dans la décision (le reste : descriptions écrites)
+MIN_PROB = 0.45  # probabilité minimale de la sous-catégorie retenue
+MIN_MARGIN = 1.8  # rapport minimal entre la première et la deuxième hypothèse
+CONFIRM_PROB = 0.05  # une catégorie annoncée (pack, dossier, nom) est confirmée si l'écoute lui donne au moins ceci
+GATE = 0.3  # une sous-catégorie que les mesures rendent improbable garde 30 % de sa probabilité
 
 
-def identify(embedding: np.ndarray | None, f: Features, name: str = "") -> Identification:
-    """Combine l'écoute CLAP, les mesures et l'indice du nom."""
+@lru_cache(maxsize=1)
+def _references() -> tuple[np.ndarray, np.ndarray] | None:
+    """Sons de référence (empreintes CLAP + sous-catégorie), voir tools/build_refs.py."""
+    path = Path(__file__).with_name("refs.npz")
+    if not path.exists():
+        return None
+    z = np.load(path)
+    emb = z["emb"].astype(np.float32)
+    emb /= np.linalg.norm(emb, axis=1, keepdims=True) + 1e-9
+    subs, _, _, _ = _type_matrix()
+    pos = {s: i for i, s in enumerate(subs)}
+    idx = np.array([pos.get(str(s), -1) for s in z["sub"]])
+    keep = idx >= 0
+    return emb[keep], idx[keep]
+
+
+def probabilities(embedding: np.ndarray) -> np.ndarray:
+    """Probabilité de chaque sous-catégorie d'après l'écoute seule (références + descriptions)."""
+    subs, T, _, _ = _type_matrix()
+    sims = T @ embedding
+    zs = np.exp((sims - sims.max()) / TEMPERATURE)
+    zs /= zs.sum()
+    refs = _references()
+    if refs is None:
+        return zs
+    E, idx = refs
+    cos = E @ (embedding / (np.linalg.norm(embedding) + 1e-9))
+    top = np.argsort(-cos)[:REF_K]
+    w = np.exp((cos[top] - cos[top].max()) / REF_TEMPERATURE)
+    pk = np.bincount(idx[top], weights=w, minlength=len(subs))
+    pk /= pk.sum()
+    return REF_WEIGHT * pk + (1 - REF_WEIGHT) * zs
+
+
+def identify(embedding: np.ndarray | None, f: Features, name: str = "", declared: str | None = None) -> Identification:
+    """Combine l'écoute (CLAP : références + descriptions), les mesures du signal et les indices du pack.
+
+    `declared` est la catégorie annoncée par la banque ou son dossier, sinon celle que suggère le nom du
+    fichier : elle n'est retenue que si l'écoute la place parmi les trois hypothèses les plus probables.
+    Si l'écoute la contredit, le son va dans « À vérifier » plutôt que d'être classé au hasard.
+    """
     hint = name_hint(name)
     # Boucles et longues prises : mesures d'abord (plusieurs frappes régulières).
     if f.onsets >= 4 and f.regular > 0.6 and f.duration > 1.5:
         return Identification(None, 0.0, [], "boucle", "plusieurs frappes régulières")
     if embedding is None:
-        if hint and compatible(hint, f) is not False:
-            return Identification(None, 0.3, [(hint, 0.3)], None, "pas d'écoute IA : à vérifier")
+        guess = declared or hint
+        if guess and compatible(guess, f) is not False:
+            return Identification(None, 0.3, [(guess, 0.3)], None, "pas d'écoute IA : à vérifier")
         return Identification(None, 0.0, [], None, "pas d'écoute IA")
     subs, T, rej, R = _type_matrix()
     sims = T @ embedding
@@ -304,19 +366,22 @@ def identify(embedding: np.ndarray | None, f: Features, name: str = "") -> Ident
     if float(rsims.max()) > float(sims.max()) + 0.02 and f.duration > 2.0:
         return Identification(None, 0.0, [], rej[int(np.argmax(rsims))], "reconnu comme boucle ou prise longue")
     allowed = np.array([compatible(s, f) is not False for s in subs])
-    z = np.where(allowed, (sims - sims.max()) / TEMPERATURE, -np.inf)
-    if not np.isfinite(z).any():
-        return Identification(None, 0.0, [], None, "aucune catégorie compatible avec les mesures")
-    p = np.exp(z - z.max())
+    p = probabilities(embedding)
+    p = np.where(allowed, p, GATE * p)
     p /= p.sum()
     order = np.argsort(-p)
     cands = [(subs[i], round(float(p[i]), 3)) for i in order[:3] if p[i] > 0.01]
     best, p1 = subs[order[0]], float(p[order[0]])
     p2 = float(p[order[1]]) if len(order) > 1 else 0.0
-    if hint and hint in dict(cands[:2]) and compatible(hint, f) is not False:
-        # Le nom départage deux hypothèses que l'audio rend plausibles.
-        return Identification(hint, round(max(p1, 0.5), 3), cands, None, "audio + nom")
+    pos = {s: i for i, s in enumerate(subs)}
+    announced = declared if declared in pos else hint
+    if announced in pos:
+        # Ce que disent la banque, le dossier ou le nom n'est retenu que si l'écoute le rend plausible.
+        if p[pos[announced]] >= CONFIRM_PROB and announced in dict(cands[:3]):
+            return Identification(announced, round(float(max(p[pos[announced]], 0.5)), 3), cands, None,
+                                  "annoncé et confirmé à l'écoute")
+        return Identification(None, round(p1, 3), cands, None,
+                              f"annoncé {announced}, entendu " + " / ".join(c for c, _ in cands[:2]))
     if p1 >= MIN_PROB and p1 >= MIN_MARGIN * p2:
-        sure = compatible(best, f) is True
-        return Identification(best, round(p1 if sure else p1 * 0.9, 3), cands, None, "audio")
+        return Identification(best, round(p1, 3), cands, None, "écoute")
     return Identification(None, round(p1, 3), cands, None, "hésitation entre " + " / ".join(c for c, _ in cands[:2]))

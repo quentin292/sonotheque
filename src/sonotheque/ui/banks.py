@@ -40,7 +40,7 @@ class BanksWorker(QObject):
             self.catalogue,
             progress=self.progress.emit,
             should_stop=lambda: self._stop,
-            on_pack_done=lambda p, r: self.pack_done.emit(p.name, r.added + r.updated),
+            on_pack_done=lambda _p, totals: self.pack_done.emit("Bibliothèque NEXORA", int(totals.get("gardés", 0))),
         )
         self.finished.emit([(p.name, msg) for p, msg in errors])
 

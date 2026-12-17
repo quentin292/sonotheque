@@ -46,3 +46,8 @@ def test_quotas_budget_et_sons_deja_presents(monkeypatch):
     used = select(kicks + pads, budget=6000, already=Counter({"Kick": 1}))
     assert [k.status for k in kicks] == ["gardé", "gardé", "hors quota", "hors quota", "hors quota"]
     assert sum(p.status == "gardé" for p in pads) == 4 and used == 6000  # budget atteint
+
+
+def test_dossier_nomme_selon_la_taxonomie():
+    it = Item(Path("x.ogg"), 1, "freesound-cc0", "audio", "Bass/Analog Bass/123 - warm.ogg")
+    assert refonte.declared_label(it) == "Analog Bass"

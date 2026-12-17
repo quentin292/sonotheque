@@ -26,7 +26,7 @@ log = logging.getLogger(__name__)
 
 API = "https://freesound.org/apiv2"
 APPLY_URL = "https://freesound.org/apiv2/apply"
-FILTER = 'license:"Creative Commons 0" duration:[0.05 TO 20]'
+FILTER = 'license:"Creative Commons 0" duration:[0.05 TO 10]'  # pas de sons de plus de 10 s
 
 
 def _get(url: str, timeout: float = 30) -> bytes:

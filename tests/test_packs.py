@@ -59,30 +59,61 @@ def _zip_pack(tmp_path, name="demo"):
     )
 
 
-def test_installation_et_import_avec_provenance(tmp_path, conn):
+def _manifest(monkeypatch, entries):
+    from sonotheque.library import refonte
+
+    m = {"version": 9, "stats": {}, "packs": entries}
+    monkeypatch.setattr(refonte, "load_manifest", lambda *a: m)
+    return m
+
+
+def test_installation_puis_tri_automatique(tmp_path, monkeypatch):
     pack = _zip_pack(tmp_path)
-    root = tmp_path / "banques"
-    root.mkdir()
+    _manifest(monkeypatch, {"demo": {
+        "keep": {"Kit/Kick 01.wav": ["Kick", "Kick - Demo", 0.9]},
+        "check": {"Basses/Deep Bass C1.wav": ["Deep Bass C1", "Sub Bass / 808"]},
+        "instruments": [], "reasons": {},
+    }})
+    root = tmp_path / "data" / "banques"
+    root.mkdir(parents=True)
     db_path = tmp_path / "library.db"
     done = []
-    errors = packs.sync(db_path, [pack], root=root, on_pack_done=lambda p, r: done.append(r.added))
-    assert errors == [] and done == [2]
-    info = json.loads((root / "demo" / "pack.json").read_text(encoding="utf-8"))
-    assert info["license"] == "CC BY 4.0" and info["credit"].startswith("Demo")
+    errors = packs.sync(db_path, [pack], root=root, on_pack_done=lambda p, totals: done.append(totals))
+    assert errors == [] and done[0]["gardés"] == 1 and done[0]["à vérifier"] == 1
+    lib = tmp_path / "data" / "Bibliothèque"
+    kick = lib / "Drums & Percussions" / "Kick" / "Kick - Demo.wav"
+    assert kick.exists() and (lib / "À vérifier" / "Deep Bass C1.wav").exists()
+    assert not (root / "demo").exists()  # le reste de la banque est supprimé
+    inventory = (root / "_refonte" / "inventaire.csv").read_text(encoding="utf-8")
+    assert "Kick 01.wav" in inventory and "gardé" in inventory  # trace écrite avant la suppression
     from sonotheque.library import db
 
     c = db.connect(db_path)
-    rows = {r["name"]: r for r in c.execute("SELECT name, sound_type, source, license, family FROM sounds")}
-    assert rows["Deep Bass C1"]["sound_type"] == "Basses"  # deviné d'après le nom
-    assert rows["Kick 01"]["sound_type"] == "Kicks"  # sous-catégorie de Percussions
+    rows = {r["name"]: r for r in c.execute("SELECT id, name, path, source, license FROM sounds")}
+    assert set(rows) == {"Kick - Demo", "Deep Bass C1"}
+    assert rows["Kick - Demo"]["path"] == str(kick.resolve())
     assert all(r["source"] == "Demo" and "crédit" in r["license"] for r in rows.values())
-    # Déjà à jour : rien à refaire
+    cats = {r[0] for r in c.execute("SELECT category FROM sound_categories WHERE sound_id = ?", (rows["Kick - Demo"]["id"],))}
+    assert cats == {"Kick", "Drums & Percussions"}
+    # Déjà triée : ni retéléchargée, ni retriée
     assert packs.pending([pack], packs.State(root)) == []
-    # Suppression : retirée du disque, de la base, et désactivée
-    packs.remove("demo", c, root)
-    assert c.execute("SELECT COUNT(*) FROM sounds").fetchone()[0] == 0
-    assert not (root / "demo").exists() and packs.State(root).is_disabled("demo")
+    assert packs.verify(root, [pack], c) == []
+    # Un son de la bibliothèque disparu : la banque est retéléchargée et retriée, sans doublon
+    kick.unlink()
+    assert [p.id for p in packs.verify(root, [pack], c)] == ["demo"]
     c.close()
+    packs.sync(db_path, [pack], root=root)
+    assert kick.exists() and not (kick.parent / "Kick - Demo 02.wav").exists()
+
+
+def test_banque_hors_liste_attend_le_modele_d_ecoute(tmp_path, monkeypatch):
+    pack = _zip_pack(tmp_path)
+    _manifest(monkeypatch, {})
+    monkeypatch.setattr(packs, "_encoder", lambda: None)
+    root = tmp_path / "banques"
+    root.mkdir()
+    assert packs.sync(tmp_path / "library.db", [pack], root=root) == []
+    assert (root / "demo" / "Demo-main" / "Kit" / "Kick 01.wav").exists()  # rien supprimé à l'aveugle
 
 
 def test_archive_malveillante_refusee(tmp_path):
@@ -101,6 +132,7 @@ def test_erreur_reseau_nempeche_pas_les_autres(tmp_path, monkeypatch):
     good = _zip_pack(tmp_path, "good")
     root = tmp_path / "banques"
     root.mkdir()
+    _manifest(monkeypatch, {"good": {"keep": {"Kit/Kick 01.wav": ["Kick", "Kick - Demo", 0.9]}}})
     errors = packs.sync(tmp_path / "library.db", [bad, good], root=root)
     assert [p.id for p, _ in errors] == ["bad"]
     assert packs.State(root).is_current(good)
@@ -121,7 +153,7 @@ def test_sons_generes_deterministes_et_reconnus(tmp_path, monkeypatch):
     from pathlib import Path
 
     riser = sample[0]
-    assert guess_type(Path(riser.folder) / riser.name) == "Risers"
+    assert guess_type(Path(riser.folder) / riser.name) == "Riser"
     assert guess_bpm(Path(riser.name)) is not None
 
 

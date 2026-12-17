@@ -51,34 +51,26 @@ class SimilarityIndex:
 
 
 def profile_similarity(a: SoundProfile, b: SoundProfile) -> float:
-    """Ressemblance d'après les caractéristiques estimées et les catégories (0 à 1)."""
-    common = set(a.traits) & set(b.traits)
-    trait_sim = None
-    if common:
-        diffs = [abs(a.traits[t][0] - b.traits[t][0]) / 9 for t in common]
-        trait_sim = 1 - float(np.mean(diffs))
+    """Ressemblance d'après les catégories et la durée (0 à 1), quand l'écoute IA manque."""
     ca, cb = with_parents(sound_categories(a)), with_parents(sound_categories(b))
-    cat_sim = len(ca & cb) / len(ca | cb) if ca and cb else None
-    parts = [(trait_sim, 0.6), (cat_sim, 0.4)]
-    known = [(v, w) for v, w in parts if v is not None]
-    if not known:
+    if not (ca and cb):
         return 0.0
-    score = sum(v * w for v, w in known) / sum(w for _, w in known)
-    if a.evolution and b.evolution and a.evolution != b.evolution:
-        score *= 0.85
+    score = len(ca & cb) / len(ca | cb)
+    if a.duration_s and b.duration_s:
+        score *= 1 - 0.3 * min(1.0, abs(np.log((a.duration_s + 0.05) / (b.duration_s + 0.05))))
     return score
 
 
 def find_similar(
     ref: SoundProfile, profiles: list[SoundProfile], index: SimilarityIndex | None = None
 ) -> tuple[dict[int, float], str]:
-    """Renvoie ({id: ressemblance}, méthode) ; méthode = « ia » ou « caractéristiques »."""
+    """Renvoie ({id: ressemblance}, méthode) ; méthode = « ia » ou « catégories »."""
     others = [p for p in profiles if p.id != ref.id]
     if index is not None and index.has(ref.id):
         sims = index.similar(ref.id, (p.id for p in others))
-        # Sons pas encore analysés par l'IA : estimés avec les caractéristiques, un peu pénalisés.
+        # Sons pas encore analysés par l'IA : estimés avec les catégories, un peu pénalisés.
         for p in others:
             if p.id not in sims:
                 sims[p.id] = 0.8 * profile_similarity(ref, p)
         return sims, "ia"
-    return {p.id: profile_similarity(ref, p) for p in others}, "caractéristiques"
+    return {p.id: profile_similarity(ref, p) for p in others}, "catégories"

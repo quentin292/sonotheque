@@ -68,7 +68,7 @@
    "license": "CC BY 3.0",
    "license_status": "crédit obligatoire",
    "credit": "Salamander Grand Piano par Alexander Holm (CC BY 3.0)",
-   "sound_type": "Pianos",
+   "sound_type": "Piano",
    "family": "instrument",
    "version": "3382bf9496bb",
    "curation": "notes"
@@ -86,7 +86,7 @@
    "license": "CC BY 4.0",
    "license_status": "crédit obligatoire",
    "credit": "Headroom Piano par Bengt Nilsson (CC BY 4.0)",
-   "sound_type": "Pianos",
+   "sound_type": "Piano",
    "family": "instrument",
    "version": "2a7df3f72522",
    "curation": "notes"
@@ -104,7 +104,7 @@
    "license": "CC BY 3.0",
    "license_status": "crédit obligatoire",
    "credit": "E-Pianos par Greg Sullivan (CC BY 3.0)",
-   "sound_type": "Pianos électriques",
+   "sound_type": "Electric Piano",
    "family": "instrument",
    "version": "8c3e581acda3",
    "curation": "notes"
@@ -122,7 +122,7 @@
    "license": "CC BY 4.0",
    "license_status": "crédit obligatoire",
    "credit": "DRS Kit par l'équipe DrumGizmo (CC BY 4.0)",
-   "sound_type": "Percussions",
+   "sound_type": null,
    "family": "instrument",
    "version": "b01448990a31",
    "curation": "drumgizmo"
@@ -140,7 +140,7 @@
    "license": "CC BY 4.0",
    "license_status": "crédit obligatoire",
    "credit": "Muldjord Kit par l'équipe DrumGizmo (CC BY 4.0)",
-   "sound_type": "Percussions",
+   "sound_type": null,
    "family": "instrument",
    "version": "fc165714974a",
    "curation": "drumgizmo"
@@ -158,7 +158,7 @@
    "license": "CC BY-SA 4.0",
    "license_status": "crédit obligatoire, partage à l'identique",
    "credit": "Sam's Sonor par Sam Greene (CC BY-SA 4.0)",
-   "sound_type": "Percussions",
+   "sound_type": null,
    "family": "instrument",
    "version": "ef3e32058924",
    "curation": "kit"
@@ -176,7 +176,7 @@
    "license": "CC BY 4.0",
    "license_status": "crédit obligatoire",
    "credit": "Dim Cabasa par kinwie (CC BY 4.0)",
-   "sound_type": "Percussions",
+   "sound_type": "Shaker",
    "family": "instrument",
    "version": "016457e51a3e",
    "curation": "notes"
@@ -194,7 +194,7 @@
    "license": "CC BY 4.0",
    "license_status": "crédit obligatoire",
    "credit": "Ixox Flute par Xavier Hosxe (CC BY 4.0)",
-   "sound_type": "Bois",
+   "sound_type": "Woodwinds",
    "family": "instrument",
    "version": "0cc54468bb0d",
    "curation": "notes"
@@ -212,7 +212,7 @@
    "license": "CC BY 4.0",
    "license_status": "crédit obligatoire",
    "credit": "MTG Solo Sax par le Music Technology Group (CC BY 4.0)",
-   "sound_type": "Bois",
+   "sound_type": "Woodwinds",
    "family": "instrument",
    "version": "b494d256549b",
    "curation": "notes"
@@ -248,7 +248,7 @@
    "license": "GPL 3.0 ou ultérieure",
    "license_status": "crédit obligatoire, partage à l'identique",
    "credit": "Kay 5-String Banjo par FlameStudios (GPL-3.0)",
-   "sound_type": "Plucks",
+   "sound_type": "Guitar",
    "family": "instrument",
    "version": "a773f1625db5",
    "curation": "notes"
@@ -266,7 +266,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Basses",
+   "sound_type": "Bass Guitar",
    "family": "instrument",
    "version": "v1.001",
    "curation": "notes"
@@ -284,7 +284,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Basses",
+   "sound_type": "Bass Guitar",
    "family": "instrument",
    "version": "v1.002",
    "curation": "notes"
@@ -302,7 +302,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Basses",
+   "sound_type": "Bass Guitar",
    "family": "instrument",
    "version": "v1.001",
    "curation": "notes"
@@ -320,7 +320,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Basses",
+   "sound_type": "Bass Guitar",
    "family": "instrument",
    "version": "v1.101",
    "curation": "notes"
@@ -338,7 +338,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Basses",
+   "sound_type": "Bass Guitar",
    "family": "instrument",
    "version": "v1.001",
    "curation": "notes"
@@ -356,7 +356,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Basses",
+   "sound_type": "Bass Guitar",
    "family": "instrument",
    "version": "v1.000",
    "curation": "notes"
@@ -374,7 +374,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Cuivres",
+   "sound_type": "Brass",
    "family": "instrument",
    "version": "v1.002",
    "curation": "notes"
@@ -392,7 +392,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Percussions",
+   "sound_type": null,
    "family": "instrument",
    "version": "v1.001",
    "curation": "kit"
@@ -410,7 +410,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Percussions",
+   "sound_type": null,
    "family": "instrument",
    "version": "v1.000",
    "curation": "notes"
@@ -428,7 +428,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Guitares",
+   "sound_type": "Guitar",
    "family": "instrument",
    "version": "v1.000",
    "curation": "notes"
@@ -446,7 +446,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Plucks",
+   "sound_type": "Guitar",
    "family": "instrument",
    "version": "v1.000",
    "curation": "notes"
@@ -464,7 +464,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Synthés",
+   "sound_type": null,
    "family": "instrument",
    "version": "9de9bcfcbc6d",
    "curation": "notes"
@@ -482,7 +482,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Guitares",
+   "sound_type": "Guitar",
    "family": "instrument",
    "version": "b4920dc662fd",
    "curation": "notes"
@@ -500,7 +500,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Guitares",
+   "sound_type": "Guitar",
    "family": "instrument",
    "version": "57243cca8527",
    "curation": "notes"
@@ -518,7 +518,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Bois",
+   "sound_type": "Woodwinds",
    "family": "instrument",
    "version": "7abb3c652525",
    "curation": "notes"
@@ -536,7 +536,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Bois",
+   "sound_type": "Woodwinds",
    "family": "instrument",
    "version": "a4d756b21d2a",
    "curation": "notes"
@@ -554,7 +554,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Bois",
+   "sound_type": "Woodwinds",
    "family": "instrument",
    "version": "b258528c8f49",
    "curation": "notes"
@@ -572,7 +572,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Cordes",
+   "sound_type": "Strings",
    "family": "instrument",
    "version": "ac9e859564bd",
    "curation": "notes"
@@ -590,7 +590,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Cordes",
+   "sound_type": null,
    "family": "instrument",
    "version": "f2238b3e36ae",
    "curation": "notes"
@@ -608,7 +608,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Pianos",
+   "sound_type": "Piano",
    "family": "instrument",
    "version": "46305e8cb712",
    "curation": "notes"
@@ -626,7 +626,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Percussions",
+   "sound_type": "Snare",
    "family": "instrument",
    "version": "9151c2d79fcb",
    "curation": "kit"
@@ -644,7 +644,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Percussions",
+   "sound_type": null,
    "family": "instrument",
    "version": "f07ce00df34a",
    "curation": "kit"
@@ -662,7 +662,7 @@
    "license": "CC0 1.0 (domaine public)",
    "license_status": "libre",
    "credit": "",
-   "sound_type": "Percussions",
+   "sound_type": null,
    "family": "instrument",
    "version": "c40dafe0011c",
    "curation": "kit"
@@ -680,7 +680,7 @@
    "license": "Gratuite, usage personnel (© Mats Helgesson)",
    "license_status": "usage perso / dans tes projets",
    "credit": "Maestro Concert Grand par Mats Helgesson",
-   "sound_type": "Pianos",
+   "sound_type": "Piano",
    "family": "instrument",
    "version": "717078b450ec",
    "curation": "notes",
@@ -699,7 +699,7 @@
    "license": "Gratuite (offerte par l'auteur)",
    "license_status": "usage perso / dans tes projets",
    "credit": "Terkelsen's Marimba par Lars Terkelsen",
-   "sound_type": "Percussions diverses",
+   "sound_type": "Mallet Instruments",
    "family": "instrument",
    "version": "473e8dc5df1d",
    "curation": "notes",

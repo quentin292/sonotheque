@@ -1,29 +1,17 @@
 """Arborescence des catégories de sons.
 
-Une catégorie principale (« Percussions ») regroupe des sous-catégories
-(« Kicks », « Snares »…). Un son peut appartenir à plusieurs catégories ;
+Une famille (« Drums & Percussions ») regroupe des types précis
+(« Kick », « Snare »…). Un son peut appartenir à plusieurs catégories ;
 appartenir à une sous-catégorie implique d'appartenir à sa catégorie principale.
 """
 
 from __future__ import annotations
 
-CATEGORY_TREE: dict[str, tuple[str, ...]] = {
-    "Basses": ("808", "Sub-basses", "Reese", "Acid", "Wobbles"),
-    "Leads": ("Supersaws",),
-    "Pads": (),
-    "Plucks": (),
-    "Keys": ("Pianos", "Pianos électriques", "Orgues"),
-    "Arpeggios": (),
-    "Synthés": ("Stabs", "Chords"),
-    "Percussions": ("Kicks", "Snares", "Claps", "Hi-hats", "Cymbales", "Toms", "Rimshots", "Shakers", "Percussions diverses"),
-    "Boucles": ("Boucles de batterie", "Boucles mélodiques"),
-    "Voix": ("Chants", "Vocal chops"),
-    "Guitares": (),
-    "Instruments orchestraux": ("Cordes", "Cuivres", "Bois"),
-    "Textures": ("Drones", "Bruits"),
-    "Ambiances": (),
-    "FX": ("Transitions", "Risers", "Downlifters", "Impacts", "Sweeps", "Glitches", "Whooshes", "Reverses", "Tape stops"),
-}
+from sonotheque.library.taxonomy import TAXONOMY, UNCERTAIN
+
+# Familles (Drums & Percussions, Bass, Synthesizers, Instruments, FX, Vocals) et leurs types précis.
+# « À vérifier » regroupe les sons dont le type n'est pas sûr.
+CATEGORY_TREE: dict[str, tuple[str, ...]] = {**TAXONOMY, UNCERTAIN: ()}
 
 PARENT: dict[str, str] = {child: parent for parent, children in CATEGORY_TREE.items() for child in children}
 ALL_CATEGORIES: tuple[str, ...] = tuple(

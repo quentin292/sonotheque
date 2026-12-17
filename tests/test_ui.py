@@ -46,46 +46,36 @@ def test_bibliotheque_affichee(window):
     assert not window.model.show_score  # pas de critère : pas de pertinence affichée
 
 
-def test_boutons_de_type_et_criteres_fx(window):
+def test_boutons_de_type_et_filtres_techniques(window):
     b = window.builder
-    assert not b.fx_section.isVisibleTo(window)
+    assert not hasattr(b, "moods") and not hasattr(b, "sliders")  # plus de critères subjectifs
     b.types.buttons["FX"].click()
-    assert "FX" in b.criteria.types and b.fx_section.isVisibleTo(window)
+    assert "FX" in b.criteria.types
     window.run_search()
     assert sorted(names(window)) == ["Big Impact", "Dark Riser"]
-    b.evolution.setCurrentText("montée")
+    b.dur_max.setValue(2)
     window.run_search()
-    assert names(window) == ["Dark Riser"]
+    assert names(window) == ["Big Impact"]
+    b.rate.setCurrentText("48000")
+    window.run_search()
+    assert names(window) == []  # les sons du test sont en 22 050 Hz
     b.types.buttons["FX"].click()  # deuxième clic : désactivé
+    b.rate.setCurrentIndex(0)
+    b.dur_max.setValue(0)
     window.run_search()
-    assert len(names(window)) == 3 and b.criteria.technical.evolution is None
-
-
-def test_curseur_neutre_puis_actif_change_le_classement(window):
-    s = window.builder.sliders["Luminosité"]
-    assert s.toggle.text() == "Neutre"
-    s.toggle.click()
-    s.slider.setValue(10)
-    window.run_search()
-    assert window.model.show_score and window.builder.criteria.sliders == {"Luminosité": 10}
-    assert names(window)[0] == "Dark Riser"  # bruit : le plus lumineux
-    s.slider.setValue(1)
-    window.run_search()
-    assert names(window)[0] != "Dark Riser"
-    s.toggle.click()  # retour au neutre
-    assert window.builder.criteria.sliders == {}
+    assert len(names(window)) == 3
 
 
 def test_criteres_actifs_et_reinitialiser(window):
     b = window.builder
-    b.moods.buttons["Sombre"].click()
-    b.genres.buttons["Hard Techno"].click()
+    b.types.buttons["FX"].click()
+    b.dur_max.setValue(4)
     window.run_search()
-    assert sorted(b.criteria.active_labels()) == ["Hard Techno", "Sombre"]
-    b.remove_label("Sombre")  # ✕ sur un critère actif
-    assert not b.moods.buttons["Sombre"].isChecked() and b.criteria.moods == set()
+    assert sorted(b.criteria.active_labels()) == ["Durée max. : 4 s", "FX"]
+    b.remove_label("FX")  # ✕ sur un critère actif
+    assert not b.types.buttons["FX"].isChecked() and b.criteria.types == set()
     window.reset_search()
-    assert b.criteria.is_empty() and not b.genres.buttons["Hard Techno"].isChecked()
+    assert b.criteria.is_empty() and b.dur_max.value() == 0
 
 
 def test_favoris_et_collections(window):
@@ -110,22 +100,20 @@ def test_favoris_et_collections(window):
 def test_recherche_enregistree_restaure_tous_les_reglages(window):
     b = window.builder
     window.query.setText("riser")
-    b.subtypes["FX"].buttons["Risers"].click()
-    b.moods.buttons["Industriel"].click()
-    b.sliders["Tension"].set_value(8)
-    b.criteria.set_slider("Tension", 8)
+    b.types.buttons["FX"].click()
+    b.subtypes["FX"].buttons["Riser"].click()
     b.dur_max.setValue(10)
+    b.fmt.setCurrentText("wav")
     c = b.criteria
     c.text = window.query.text()
-    sid = window.saved.save("FX industriels pour drop", c)
+    sid = window.saved.save("Risers", c)
 
     window.reset_search()
     assert b.criteria.is_empty()
     window.load_saved(sid)
     assert window.query.text() == "riser"
-    assert b.subtypes["FX"].buttons["Risers"].isChecked() and b.moods.buttons["Industriel"].isChecked()
-    assert b.sliders["Tension"].toggle.isChecked() and b.sliders["Tension"].slider.value() == 8
-    assert b.dur_max.value() == 10 and b.fx_section.isVisibleTo(window)
+    assert b.subtypes["FX"].buttons["Riser"].isChecked()
+    assert b.dur_max.value() == 10 and b.fmt.currentText() == "wav"
 
 
 def test_inspecteur_et_glisser_vers_fl_studio(window):
@@ -150,12 +138,12 @@ def test_categories_hierarchiques_dans_la_colonne_de_gauche(window):
     fx = window._find_nav_item((NAV_TYPE, "FX"))
     assert fx is not None and fx.text(1) == "2"
     children = {fx.child(i).text(0) for i in range(fx.childCount())}
-    assert {"Risers", "Impacts"} <= children
+    assert {"Riser", "Impact"} <= children
     window._go((NAV_TYPE, "FX"))
     assert sorted(names(window)) == ["Big Impact", "Dark Riser"]
-    window._go((NAV_TYPE, "Risers"))
+    window._go((NAV_TYPE, "Riser"))
     assert names(window) == ["Dark Riser"]
-    assert window.model.rows[0].sound_type == "Risers"
+    assert window.model.rows[0].sound_type == "Riser"
 
 
 def test_sous_types_dans_le_constructeur(window):
@@ -163,9 +151,9 @@ def test_sous_types_dans_le_constructeur(window):
     b.types.buttons["FX"].click()
     sub = b.subtypes["FX"]
     assert sub.isVisibleTo(window)
-    sub.buttons["Impacts"].click()
+    sub.buttons["Impact"].click()
     window.run_search()
-    assert "Impacts" in b.criteria.types
+    assert "Impact" in b.criteria.types
     assert names(window)[0] == "Big Impact"
 
 
@@ -222,7 +210,7 @@ def test_clavier_pc_joue_le_son_selectionne(window):
 def test_inspecteur_affiche_les_categories(window):
     window.tabs.setCurrentIndex(1)
     _select(window, "Big Impact")
-    assert "Impacts (d'après le nom)" in window.insp_meta.text()
+    assert "Impact (d'après le nom)" in window.insp_meta.text()
 
 
 def test_sons_similaires_caracteristiques_puis_ia(window):
@@ -235,7 +223,7 @@ def test_sons_similaires_caracteristiques_puis_ia(window):
     ref = next(p for p in window.profiles if p.name == "Dark Riser")
     assert window.nav == (NAV_SIMILAR, ref.id)
     assert "Dark Riser" not in names(window) and len(names(window)) == 2
-    assert window.model.show_score and window._similar_method == "caractéristiques"
+    assert window.model.show_score and window._similar_method == "catégories"
     # Avec des empreintes IA : la plus proche passe en tête
     ids = {p.name: p.id for p in window.profiles}
     vec = {"Dark Riser": [1, 0, 0], "Soft Pad": [0.9, 0.1, 0], "Big Impact": [0, 1, 0]}
@@ -256,10 +244,10 @@ def test_modifier_les_categories_a_la_main(window, monkeypatch):
 
     _select(window, "Soft Pad")
     sid = window._current_row().sound_id
-    monkeypatch.setattr(CategoryDialog, "exec", lambda self: (self.set_checked({"Textures", "Drones"}), 1)[1])
+    monkeypatch.setattr(CategoryDialog, "exec", lambda self: (self.set_checked({"Synth Texture"}), 1)[1])
     window.edit_categories([sid])
     p = window.by_id[sid]
-    assert set(p.categories) == {"Textures", "Drones"} and p.sound_type == "Drones"
+    assert set(p.categories) == {"Synth Texture"} and p.sound_type == "Synth Texture"
     window.tabs.setCurrentIndex(1)
     _select(window, "Soft Pad")
     assert "choisi par toi" in window.insp_meta.text()
@@ -268,10 +256,10 @@ def test_modifier_les_categories_a_la_main(window, monkeypatch):
 
     reclassify(window.conn)
     window.reload_library()
-    assert set(window.by_id[sid].categories) == {"Textures", "Drones"}
+    assert set(window.by_id[sid].categories) == {"Synth Texture"}
     monkeypatch.setattr(CategoryDialog, "exec", lambda self: CategoryDialog.RESET)
     window.edit_categories([sid])
-    assert set(window.by_id[sid].categories) == {"Pads"}
+    assert set(window.by_id[sid].categories) == {"Pad", "Synthesizers"}
 
 
 def test_export_et_forme_d_onde(window, tmp_path, monkeypatch):

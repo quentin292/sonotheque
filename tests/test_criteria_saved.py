@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from sonotheque.search.criteria import SearchCriteria, TechnicalFilters
@@ -6,36 +8,27 @@ from sonotheque.search.saved import SavedSearches, SavedSearchError
 
 def exemple():
     c = SearchCriteria(text="drop")
-    c.set_slider("Agressivité", 9)
-    c.set_slider("Caractère électronique", 12)  # borné à 10
-    c.set_slider("Luminosité", 3)
-    c.toggle_mood("Sombre")
-    c.toggle_mood("Industriel")
-    c.toggle_genre("Hard Techno")
-    c.toggle_type("Impacts")
-    c.technical = TechnicalFilters(duration_max=4.0, usage="drop")
+    c.toggle_type("Impact")
+    c.toggle_type("808")
+    c.technical = TechnicalFilters(duration_max=4.0, sample_rate=44100, audio_format="wav")
     return c
 
 
-def test_boutons_bascule_et_curseur_neutre():
+def test_boutons_bascule():
     c = SearchCriteria()
-    assert c.toggle_mood("Sombre") is True
-    assert c.toggle_mood("Sombre") is False  # deuxième clic : désactivé
-    c.set_slider("Tension", 7)
-    c.set_slider("Tension", None)  # retour au neutre
+    assert c.toggle_type("Kick") is True
+    assert c.toggle_type("Kick") is False  # deuxième clic : désactivé
     assert c.is_empty()
     with pytest.raises(KeyError):
-        c.toggle_genre("Polka")
+        c.toggle_type("Agressif")  # plus de critères subjectifs
 
 
-def test_criteres_fx_et_libelles():
+def test_libelles_et_reinitialisation():
+    labels = exemple().active_labels()
+    assert {"Impact", "808", "Durée max. : 4 s", "Fréquence d'échantillonnage : 44100 Hz"} <= set(labels)
     c = exemple()
-    assert c.is_fx
-    assert c.sliders["Caractère électronique"] == 10
-    labels = c.active_labels()
-    assert "Sombre" in labels and "Agressivité 9/10" in labels and "Durée max. : 4 s" in labels and "Usage : drop" in labels
     c.reset()
-    assert c.is_empty() and not c.is_fx
+    assert c.is_empty()
 
 
 def test_json_aller_retour():
@@ -43,20 +36,28 @@ def test_json_aller_retour():
     assert SearchCriteria.from_json(c.to_json()) == c
 
 
+def test_ancienne_recherche_relue_sans_criteres_subjectifs():
+    old = json.dumps({"version": 1, "text": "x", "sliders": {"Agressivité": 9}, "moods": ["Sombre"],
+                      "genres": ["Techno"], "types": ["Impacts", "Kicks"], "technical": {"usage": "drop", "duration_max": 3}})
+    c = SearchCriteria.from_json(old)
+    assert c.types == {"Impact", "Kick"}  # catégories renommées à la refonte
+    assert c.technical == TechnicalFilters(duration_max=3)
+
+
 def test_recherches_enregistrees(conn):
     saved = SavedSearches(conn)
-    sid = saved.save("FX industriels pour drop", exemple())
+    sid = saved.save("Impacts pour drop", exemple())
     assert saved.get(sid).criteria == exemple()  # tous les réglages reviennent
 
     modifie = exemple()
-    modifie.set_slider("Agressivité", None)
+    modifie.toggle_type("808")
     saved.update(sid, modifie)
-    assert "Agressivité" not in saved.get(sid).criteria.sliders
+    assert "808" not in saved.get(sid).criteria.types
 
-    saved.rename(sid, "Impacts drop hard techno")
-    saved.save("Pad sombre et atmosphérique", SearchCriteria(moods={"Sombre", "Atmosphérique"}))
-    assert [s.name for s in saved.list()] == ["Impacts drop hard techno", "Pad sombre et atmosphérique"]
+    saved.rename(sid, "Impacts drop")
+    saved.save("Pads", SearchCriteria(types={"Pad"}))
+    assert [s.name for s in saved.list()] == ["Impacts drop", "Pads"]
     with pytest.raises(SavedSearchError):
-        saved.save("pad SOMBRE et atmosphérique", SearchCriteria())
+        saved.save("PADS", SearchCriteria())
     saved.delete(sid)
     assert len(saved.list()) == 1

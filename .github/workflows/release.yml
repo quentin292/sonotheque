@@ -56,6 +56,8 @@ jobs:
           --collect-all velopack
           --add-data "src/sonotheque/library/banques.json:sonotheque/library"
           --add-data "src/sonotheque/analysis/prompts.npz:sonotheque/analysis"
+          --add-data "src/sonotheque/analysis/refs.npz:sonotheque/analysis"
+          --add-data "src/sonotheque/library/tri.json:sonotheque/library"
           --hidden-import onnxruntime
           --hidden-import soxr
           --hidden-import rtmidi

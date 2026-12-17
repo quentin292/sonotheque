@@ -105,6 +105,21 @@ MIGRATIONS: list[str] = [
     -- Sons retirés par l'utilisateur : masqués, restaurables, jamais réimportés comme nouveaux.
     ALTER TABLE sounds ADD COLUMN removed_at TEXT;
     """,
+    # 3 — refonte : métadonnées techniques objectives, provenance, statut du classement
+    """
+    CREATE TABLE sound_meta (
+        sound_id      INTEGER PRIMARY KEY REFERENCES sounds(id) ON DELETE CASCADE,
+        sample_rate   INTEGER,
+        channels      INTEGER,
+        bit_depth     INTEGER,
+        sha1          TEXT,             -- empreinte du contenu (doublons exacts)
+        original_path TEXT,             -- fichier d'origine dans la banque téléchargée
+        status        TEXT,             -- ok | à vérifier
+        candidates    TEXT,             -- JSON : meilleures hypothèses de classement
+        features      TEXT              -- JSON : mesures du signal (analysis.identify.Features)
+    );
+    CREATE INDEX idx_meta_sha1 ON sound_meta(sha1);
+    """,
 ]
 
 
@@ -129,6 +144,32 @@ def migrate(conn: sqlite3.Connection) -> None:
         from sonotheque.library.importer import refresh_name_categories
 
         refresh_name_categories(conn)
+    if 0 < version < 3:
+        remap_legacy_categories(conn)
+
+
+def remap_legacy_categories(conn: sqlite3.Connection) -> None:
+    """Anciennes catégories (Kicks, Basses…) -> classement par type (Kick, Synth Bass…), familles ajoutées."""
+    from sonotheque.library.taxonomy import FAMILY_OF, LEGACY
+
+    rows = conn.execute("SELECT sound_id, category, confidence, origin FROM sound_categories").fetchall()
+    with conn:
+        conn.execute("DELETE FROM sound_categories")
+        for sid, cat, conf, origin in rows:
+            new = LEGACY.get(cat, cat if cat in FAMILY_OF else None)
+            if not new:
+                continue
+            for c in (new, FAMILY_OF[new]):
+                conn.execute(
+                    "INSERT OR IGNORE INTO sound_categories(sound_id, category, confidence, origin) VALUES (?, ?, ?, ?)",
+                    (sid, c, conf, origin),
+                )
+        for sid, cat in conn.execute("SELECT id, sound_type FROM sounds WHERE sound_type IS NOT NULL").fetchall():
+            conn.execute("UPDATE sounds SET sound_type = ? WHERE id = ?", (LEGACY.get(cat, cat if cat in FAMILY_OF else None), sid))
+        # Ambiances et caractéristiques subjectives : supprimées.
+        conn.execute("DELETE FROM sound_tags")
+        conn.execute("DELETE FROM sound_traits")
+        conn.execute("DELETE FROM sound_trait_sources")
 
 
 def default_path() -> Path:

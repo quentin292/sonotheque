@@ -77,7 +77,7 @@ TYPE_KEYWORDS: list[tuple[tuple[str, ...], str]] = [
     (("loop", "boucle"), "Boucles"),
     (("fx", "sfx", "effect"), "FX"),
 ]
-FX_FAMILY = set(CATEGORY_TREE["FX"]) | {"FX", "Ambiances", "Textures", "Drones", "Bruits"}
+FX_FAMILY = set(CATEGORY_TREE["FX"]) | {"FX"}
 
 GENRE_KEYWORDS: list[tuple[str, str]] = [
     ("hard techno", "Hard Techno"), ("hardtechno", "Hard Techno"), ("industrial techno", "Industrial Techno"),
@@ -110,6 +110,18 @@ def _match(words: str) -> list[str]:
 
 
 def guess_categories(path: Path) -> list[str]:
+    """Indice tiré du nom (provisoire : l'écoute du son décide ensuite), dans le classement par type."""
+    from sonotheque.library.taxonomy import FAMILY_OF, LEGACY
+
+    out: list[str] = []
+    for c in _guess_legacy(path):
+        new = LEGACY.get(c)
+        if new and new not in out:
+            out.append(new)
+    return out + [f for f in dict.fromkeys(FAMILY_OF[c] for c in out) if f not in out]
+
+
+def _guess_legacy(path: Path) -> list[str]:
     """Catégories d'après le nom du fichier, sinon d'après le dossier le plus proche qui en dit quelque chose.
 
     « Drum Loop » donne Boucles de batterie ; un dossier « Kicks » classe tous ses fichiers en Kicks.
@@ -256,27 +268,11 @@ def import_folder(
                         f"INSERT INTO sounds({cols}) VALUES ({', '.join('?' * len(row))})", list(row.values())
                     ).lastrowid
                     report.added += 1
-                conn.execute("DELETE FROM sound_tags WHERE sound_id = ? AND kind = 'genre'", (sid,))
-                conn.executemany(
-                    "INSERT INTO sound_tags(sound_id, kind, tag, weight) VALUES (?, 'genre', ?, 0.8)",
-                    [(sid, g) for g in sorted(guess_genres(Path(folder.name) / rel))],
-                )
                 conn.execute("DELETE FROM sound_categories WHERE sound_id = ? AND origin = 'nom'", (sid,))
                 conn.executemany(
-                    "INSERT OR REPLACE INTO sound_categories(sound_id, category, confidence, origin) VALUES (?, ?, 1.0, 'nom')",
+                    "INSERT OR REPLACE INTO sound_categories(sound_id, category, confidence, origin) VALUES (?, ?, 0.5, 'nom')",
                     [(sid, c) for c in categories],
                 )
-                if analysis:
-                    traits = [(sid, t, round(v, 2), c) for t, (v, c) in analysis.traits.items()]
-                    conn.execute("DELETE FROM sound_trait_sources WHERE sound_id = ? AND origin = 'dsp'", (sid,))
-                    conn.executemany(
-                        "INSERT INTO sound_trait_sources(sound_id, trait, origin, value, confidence) VALUES (?, ?, 'dsp', ?, ?)",
-                        traits,
-                    )
-                    conn.execute("DELETE FROM sound_traits WHERE sound_id = ?", (sid,))
-                    conn.executemany(
-                        "INSERT INTO sound_traits(sound_id, trait, value, confidence) VALUES (?, ?, ?, ?)", traits
-                    )
         except Exception as exc:  # noqa: BLE001 — un fichier illisible ne bloque pas l'import
             log.warning("Import impossible pour %s : %s", path, exc)
             report.failed += 1

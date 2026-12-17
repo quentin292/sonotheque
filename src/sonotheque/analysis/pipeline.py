@@ -1,8 +1,7 @@
 """Analyse IA de la bibliothèque, en arrière-plan.
 
 1. Calcule l'empreinte CLAP des sons qui n'en ont pas encore (une seule fois par son).
-2. Reclasse toute la bibliothèque à partir des empreintes : catégories,
-   ambiances, caractéristiques (rapide : quelques millisecondes pour des milliers de sons).
+2. Classe chaque son par son type réel (empreinte CLAP + mesures du signal).
 """
 
 from __future__ import annotations
@@ -14,9 +13,7 @@ from collections.abc import Callable
 
 import numpy as np
 
-from sonotheque.analysis.classify import classify_many, merge_traits
 from sonotheque.analysis.clap import MODEL_ID
-from sonotheque.search.categories import with_parents
 
 log = logging.getLogger(__name__)
 
@@ -67,48 +64,73 @@ def load_embeddings(conn: sqlite3.Connection) -> tuple[list[int], np.ndarray]:
     return ids, (np.stack(vecs) if vecs else np.zeros((0, 512), np.float32))
 
 
-def reclassify(conn: sqlite3.Connection) -> int:
-    """Recalcule catégories IA, ambiances et caractéristiques pour toute la bibliothèque."""
-    ids, E = load_embeddings(conn)
-    labels = classify_many(E)
-    dsp: dict[int, dict[str, tuple[float, float]]] = {}
-    for sid, trait, value, conf in conn.execute(
-        "SELECT sound_id, trait, value, confidence FROM sound_trait_sources WHERE origin = 'dsp'"
-    ):
-        dsp.setdefault(sid, {})[trait] = (value, conf)
-    name_cats: dict[int, set[str]] = {}
-    for sid, cat in conn.execute("SELECT sound_id, category FROM sound_categories WHERE origin IN ('nom', 'utilisateur')"):
-        name_cats.setdefault(sid, set()).add(cat)
+def _features_for(conn: sqlite3.Connection, sid: int, path: str):
+    """Mesures du signal (calculées une fois, gardées dans sound_meta)."""
+    import json
 
-    with conn:
-        conn.execute("DELETE FROM sound_categories WHERE origin = 'ia'")
-        conn.execute("DELETE FROM sound_trait_sources WHERE origin = 'ia'")
-        for sid, lab in zip(ids, labels):
-            known = name_cats.get(sid, set())
-            ia = {c: p for c, p in lab.categories.items() if c not in known}
-            # Les catégories principales sont implicites : on les ajoute pour la navigation.
-            for c in with_parents(set(ia)) - set(ia) - known:
-                ia[c] = max(p for k, p in ia.items() if k in set(ia)) if ia else 0.5
-            conn.executemany(
-                "INSERT OR IGNORE INTO sound_categories(sound_id, category, confidence, origin) VALUES (?, ?, ?, 'ia')",
-                [(sid, c, p) for c, p in ia.items()],
+    from sonotheque.analysis.identify import Features, measure
+    from sonotheque.audio.instrument import read_audio
+
+    row = conn.execute("SELECT features FROM sound_meta WHERE sound_id = ?", (sid,)).fetchone()
+    if row and row[0]:
+        try:
+            return Features(**json.loads(row[0]))
+        except (TypeError, ValueError):
+            pass
+    try:
+        data, sr, _ = read_audio(path, 10.0)
+    except Exception:  # noqa: BLE001 — fichier absent ou illisible
+        return None
+    f = measure(data.mean(axis=1), sr)
+    conn.execute("INSERT OR IGNORE INTO sound_meta(sound_id) VALUES (?)", (sid,))
+    conn.execute("UPDATE sound_meta SET features = ? WHERE sound_id = ?", (json.dumps(f.as_dict()), sid))
+    return f
+
+
+def reclassify(conn: sqlite3.Connection, should_stop: Callable[[], bool] | None = None) -> int:
+    """Classe chaque son par son type réel (écoute CLAP + mesures du signal ; le nom n'est qu'un indice).
+
+    Les choix faits à la main (origine « utilisateur ») ne sont jamais remplacés. Un son dont le type
+    reste incertain va dans « À vérifier ».
+    """
+    import json
+
+    from sonotheque.analysis.identify import identify
+    from sonotheque.library.taxonomy import FAMILY_OF, UNCERTAIN
+
+    ids, E = load_embeddings(conn)
+    emb = dict(zip(ids, E))
+    user = {sid for (sid,) in conn.execute("SELECT DISTINCT sound_id FROM sound_categories WHERE origin = 'utilisateur'")}
+    rows = conn.execute(
+        "SELECT id, path FROM sounds WHERE removed_at IS NULL AND lower(path) NOT LIKE '%.sfz' AND lower(path) NOT LIKE '%.sf2'"
+    ).fetchall()
+    done = 0
+    for sid, path in rows:
+        if should_stop and should_stop():
+            break
+        if sid in user or sid not in emb:
+            continue
+        f = _features_for(conn, sid, path)
+        if f is None:
+            continue
+        res = identify(emb[sid], f, path.replace("\\", "/").rsplit("/", 2)[-2] + " " + os.path.basename(path))
+        with conn:
+            conn.execute("DELETE FROM sound_categories WHERE sound_id = ? AND origin IN ('nom', 'ia')", (sid,))
+            if res.sub:
+                conn.executemany(
+                    "INSERT OR IGNORE INTO sound_categories(sound_id, category, confidence, origin) VALUES (?, ?, ?, 'ia')",
+                    [(sid, res.sub, res.confidence), (sid, FAMILY_OF[res.sub], res.confidence)],
+                )
+                conn.execute("UPDATE sounds SET sound_type = ? WHERE id = ?", (res.sub, sid))
+            else:
+                conn.execute(
+                    "INSERT OR IGNORE INTO sound_categories(sound_id, category, confidence, origin) VALUES (?, ?, 0, 'ia')",
+                    (sid, UNCERTAIN),
+                )
+            conn.execute("INSERT OR IGNORE INTO sound_meta(sound_id) VALUES (?)", (sid,))
+            conn.execute(
+                "UPDATE sound_meta SET status = ?, candidates = ? WHERE sound_id = ?",
+                ("ok" if res.sub else "à vérifier", json.dumps(res.candidates), sid),
             )
-            conn.execute("DELETE FROM sound_tags WHERE sound_id = ? AND kind = 'mood'", (sid,))
-            conn.executemany(
-                "INSERT INTO sound_tags(sound_id, kind, tag, weight) VALUES (?, 'mood', ?, ?)",
-                [(sid, m, w) for m, w in lab.moods.items()],
-            )
-            conn.executemany(
-                "INSERT INTO sound_trait_sources(sound_id, trait, origin, value, confidence) VALUES (?, ?, 'ia', ?, ?)",
-                [(sid, t, v, c) for t, (v, c) in lab.traits.items()],
-            )
-            merged = merge_traits(dsp.get(sid, {}), lab.traits)
-            conn.execute("DELETE FROM sound_traits WHERE sound_id = ?", (sid,))
-            conn.executemany(
-                "INSERT INTO sound_traits(sound_id, trait, value, confidence) VALUES (?, ?, ?, ?)",
-                [(sid, t, float(np.clip(v, 1, 10)), float(np.clip(c, 0, 1))) for t, (v, c) in merged.items()],
-            )
-            if not known and lab.categories:
-                best = max(lab.categories, key=lab.categories.get)
-                conn.execute("UPDATE sounds SET sound_type = ? WHERE id = ? AND sound_type IS NULL", (best, sid))
-    return len(ids)
+        done += 1
+    return done

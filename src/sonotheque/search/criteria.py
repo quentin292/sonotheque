@@ -12,24 +12,11 @@ from dataclasses import asdict, dataclass, field
 
 from sonotheque.search.categories import ALL_CATEGORIES, CATEGORY_TREE, expand
 
-# Curseurs subjectifs (1 à 10). Absents du dictionnaire = neutres.
-TRAITS: tuple[str, ...] = (
-    "Créativité", "Agressivité", "Énergie", "Profondeur", "Luminosité", "Originalité",
-    "Complexité", "Caractère électronique", "Caractère organique", "Puissance",
-    "Chaleur", "Spatialisation", "Texture", "Tension",
-)
-
-MOODS: tuple[str, ...] = (
-    "Sombre", "Lumineux", "Aérien", "Agressif", "Puissant", "Mélodique", "Atmosphérique",
-    "Industriel", "Futuriste", "Organique", "Expérimental", "Vintage", "Minimaliste",
-    "Spatial", "Percutant", "Mystérieux",
-)
-
-GENRES: tuple[str, ...] = (
-    "Techno", "Hard Techno", "Industrial Techno", "Melodic Techno", "House", "Deep House",
-    "Progressive House", "Trance", "Psytrance", "EDM", "Ambient", "Electro", "Drum & Bass",
-    "Dubstep", "Cinematic", "Classical", "Experimental",
-)
+# Critères subjectifs (caractère, ambiance, genre) supprimés lors de la refonte : ils provoquaient trop
+# d'erreurs. Les tuples restent (vides) pour relire les anciennes recherches enregistrées sans erreur.
+TRAITS: tuple[str, ...] = ()
+MOODS: tuple[str, ...] = ()
+GENRES: tuple[str, ...] = ()
 
 # Catégories et sous-catégories (voir search/categories.py)
 SOUND_TYPES: tuple[str, ...] = ALL_CATEGORIES
@@ -46,8 +33,10 @@ TECH_LABELS: dict[str, str] = {
     "duration_min": "Durée min.", "duration_max": "Durée max.", "bpm_min": "Tempo min.", "bpm_max": "Tempo max.",
     "musical_key": "Tonalité", "freq_band": "Fréquence", "synthesis": "Synthèse", "polyphony": "Mono / Poly",
     "audio_format": "Format", "has_effects": "Effets", "articulation": "Articulation", "evolution": "Fonction",
-    "usage": "Usage",
+    "usage": "Usage", "sample_rate": "Fréquence d'échantillonnage",
 }
+# Filtres proposés dans l'interface : uniquement des informations techniques objectives.
+OBJECTIVE_FILTERS: tuple[str, ...] = ("duration_min", "duration_max", "bpm_min", "bpm_max", "musical_key", "audio_format", "sample_rate")
 
 
 def _fmt_tech(key: str, value: object) -> str:
@@ -81,6 +70,7 @@ class TechnicalFilters:
     articulation: str | None = None
     evolution: str | None = None   # surtout pour les FX
     usage: str | None = None       # surtout pour les FX
+    sample_rate: int | None = None  # Hz
 
     def active(self) -> dict[str, object]:
         return {k: v for k, v in asdict(self).items() if v is not None}
